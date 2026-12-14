@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const path = require("node:path");
 const cors = require("cors");
 const express = require("express");
 const rateLimit = require("express-rate-limit");
@@ -11,6 +12,8 @@ require("dotenv").config();
 
 const app = express();
 app.disable("x-powered-by");
+// On Vercel (or any proxy) use the visitor's real IP, so the login rate limit is per person, not shared by everyone.
+if (process.env.VERCEL || process.env.TRUST_PROXY) app.set("trust proxy", 1);
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -33,7 +36,10 @@ const authRateLimit = rateLimit({
   }),
 });
 
-const DEFAULT_SUPABASE_CA_PATH = "C:\\Users\\mouli\\Downloads\\prod-ca-2021.crt";
+// Supabase's CA certificate lives inside the project so the backend works on every machine.
+// Download it from Supabase → Project Settings → Database → SSL Configuration and save it here,
+// or point DB_SSL_CA_PATH (absolute, or relative to this backend folder) somewhere else.
+const DEFAULT_SUPABASE_CA_PATH = path.join(__dirname, "certs", "prod-ca-2021.crt");
 
 function isPlaceholderPassword(password) {
   const normalized = String(password || "").trim();
@@ -64,7 +70,8 @@ function parseValidDatabaseUrl(rawUrl) {
 }
 
 function buildSslConfig(env = process.env) {
-  const caPath = (env.DB_SSL_CA_PATH || DEFAULT_SUPABASE_CA_PATH).trim();
+  const configured = (env.DB_SSL_CA_PATH || "").trim();
+  const caPath = configured ? path.resolve(__dirname, configured) : DEFAULT_SUPABASE_CA_PATH;
   if (caPath) {
     try {
       if (fs.existsSync(caPath)) {
@@ -73,7 +80,7 @@ function buildSslConfig(env = process.env) {
           ca: fs.readFileSync(caPath, "utf8"),
         };
       }
-      console.warn(`PostgreSQL CA certificate not found at "${caPath}"; falling back to system CA bundle with strict SSL verification.`);
+      console.warn(`PostgreSQL CA certificate not found at "${caPath}"; falling back to the system CA bundle with strict SSL verification. For Supabase, download the certificate (Project Settings → Database → SSL Configuration) into backend/certs/prod-ca-2021.crt or set DB_SSL_CA_PATH.`);
     } catch (error) {
       console.warn("Could not read PostgreSQL CA certificate; falling back to system CA bundle with strict SSL verification.", error.code || "UNKNOWN");
     }
@@ -99,7 +106,7 @@ function createPoolConfig(env = process.env) {
     return {
       connectionString: validUrl.connectionString,
       ...(sslConfig ? { ssl: sslConfig } : {}),
-      max: 10,
+      max: process.env.VERCEL ? 3 : 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
     };
@@ -112,7 +119,7 @@ function createPoolConfig(env = process.env) {
     user: env.DB_USER,
     password: env.DB_PASSWORD,
     ...(sslConfig ? { ssl: sslConfig } : {}),
-    max: 10,
+    max: process.env.VERCEL ? 3 : 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   };

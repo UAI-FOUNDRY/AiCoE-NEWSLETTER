@@ -28,8 +28,11 @@ function authorizedDeepLink(pathname: string, user: User): boolean {
 }
 
 export function postLoginDestination(user: User, from?: { pathname?: string; search?: string; hash?: string } | null): string {
+  // Students land back on the public feed; club representatives and admins go to their workspace.
+  const fallback = user.role === 'guest' ? '/' : portalPathForUser(user) ?? '/'
   const pathname = from?.pathname
-  if (!pathname || pathname === '/' || pathname === '/login' || pathname.startsWith('//') || pathname.includes('\\')) return '/'
-  if (!authorizedDeepLink(pathname, user)) return '/'
+  if (!pathname || pathname === '/login' || pathname === '/register' || pathname.startsWith('//') || pathname.includes('\\')) return fallback
+  if (pathname === '/') return '/'
+  if (!authorizedDeepLink(pathname, user)) return fallback
   return `${pathname}${from?.search ?? ''}${from?.hash ?? ''}`
 }

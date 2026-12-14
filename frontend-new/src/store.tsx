@@ -29,6 +29,15 @@ import type { Club, Ev, Status, User } from './mock'
 
 export type Draft = Omit<Ev, 'id' | 'club' | 'status' | 'history' | 'feedback'> & { isHistorical?: boolean }
 
+/** The three sign-in audiences shown on the login page. */
+export type LoginAudience = 'student' | 'club' | 'admin'
+export const AUDIENCE_LABEL: Record<LoginAudience, string> = { student: 'Student', club: 'Club Representative', admin: 'Admin' }
+export function audienceForUser(user: User): LoginAudience {
+  if (user.role === 'club_admin') return 'club'
+  if (user.role === 'primary_admin' || user.role === 'secondary_admin') return 'admin'
+  return 'student'
+}
+
 interface Store {
   events: Ev[]
   clubs: Club[]
@@ -44,7 +53,7 @@ interface Store {
   authError: string
   dataLoading: boolean
   dataError: string
-  login: (email: string, password: string) => Promise<User>
+  login: (email: string, password: string, audience?: LoginAudience) => Promise<User>
   logout: () => void
   save: (draft: Draft, submit: boolean, id?: string) => Promise<void>
   decide: (id: string, action: 'approve' | 'reject' | 'changes', note?: string) => Promise<string | null>
@@ -157,6 +166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else setSavedEventIds([])
     if (notifResult.status === 'fulfilled') setNotifications(notifResult.value.notifications)
     else setNotifications([])
+    if (errors.length) console.error('Campus data failed to load:', errors.join(' '))
     setDataError(errors.join(' '))
     setDataLoading(false)
   }, [])
@@ -187,9 +197,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [reload])
 
-  const login = async (email: string, password: string): Promise<User> => {
+  const login = async (email: string, password: string, audience?: LoginAudience): Promise<User> => {
     const result = await loginUser(email, password)
     const mappedUser = toStoreUser(result.user)
+    // The role tab is a check, not a permission: the account's real role always comes from the server.
+    const actual = audienceForUser(mappedUser)
+    if (audience && actual !== audience) {
+      throw new Error(`This is a ${AUDIENCE_LABEL[actual]} account. Choose the "${AUDIENCE_LABEL[actual]}" tab to sign in.`)
+    }
     localStorage.setItem(TOKEN_KEY, result.token)
     localStorage.removeItem('aicoe_user')
     setAuthError('')

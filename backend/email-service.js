@@ -90,15 +90,15 @@ async function sendPasswordResetEmail(email, token) {
   await createTransporter(configuration).sendMail({
     from: configuration.from,
     to: email,
-    subject: "Reset Your AICOE Campus Connect Password",
+    subject: "Reset Your AiCoE Campus Connect Password",
     text: [
-      "We received a request to reset your AICOE Campus Connect password.",
+      "We received a request to reset your AiCoE Campus Connect password.",
       "",
       `Use this link within 15 minutes: ${resetUrl.toString()}`,
       "",
       "If you did not request this reset, you can ignore this email. Your password will not change unless the link is used.",
     ].join("\n"),
-    html: `<p>We received a request to reset your AICOE Campus Connect password.</p><p><a href="${resetUrl.toString()}">Reset your password</a></p><p>This link expires in 15 minutes.</p><p>If you did not request this reset, you can ignore this email. Your password will not change unless the link is used.</p>`,
+    html: `<p>We received a request to reset your AiCoE Campus Connect password.</p><p><a href="${resetUrl.toString()}">Reset your password</a></p><p>This link expires in 15 minutes.</p><p>If you did not request this reset, you can ignore this email. Your password will not change unless the link is used.</p>`,
   });
 }
 

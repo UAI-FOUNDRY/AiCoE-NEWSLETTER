@@ -7,18 +7,20 @@ const president = { id: '2', userId: 2, name: 'Pres', email: 'p@aicoe.demo', rol
 const vp = { id: '3', userId: 3, name: 'VP', email: 'v@aicoe.demo', role: 'club_admin', club: 'ai-foundry', clubId: 1, representativePosition: 'vice_president' }
 const admin = { id: '4', userId: 4, name: 'Admin', email: 'a@aicoe.demo', role: 'primary_admin' }
 
-test('postLoginDestination redirects all roles to Home Page (/) by default', () => {
+test('postLoginDestination sends students to the feed and staff to their portal by default', () => {
   assert.equal(postLoginDestination(student), '/')
-  assert.equal(postLoginDestination(president), '/')
-  assert.equal(postLoginDestination(vp), '/')
-  assert.equal(postLoginDestination(admin), '/')
-  assert.equal(postLoginDestination(admin, { pathname: '/login' }), '/')
+  assert.equal(postLoginDestination(president), '/president')
+  assert.equal(postLoginDestination(vp), '/vice-president')
+  assert.equal(postLoginDestination(admin), '/super-admin')
+  assert.equal(postLoginDestination(admin, { pathname: '/login' }), '/super-admin')
   assert.equal(postLoginDestination(student, { pathname: '/' }), '/')
+  assert.equal(postLoginDestination(admin, { pathname: '/' }), '/')
 })
 
 test('postLoginDestination preserves authorized deep links and falls back to / on unauthorized links', () => {
   assert.equal(postLoginDestination(student, { pathname: '/events' }), '/events')
   assert.equal(postLoginDestination(student, { pathname: '/super-admin' }), '/')
+  assert.equal(postLoginDestination(president, { pathname: '/super-admin' }), '/president')
   assert.equal(postLoginDestination(admin, { pathname: '/super-admin' }), '/super-admin')
   assert.equal(postLoginDestination(president, { pathname: '/president' }), '/president')
   assert.equal(postLoginDestination(vp, { pathname: '/vice-president' }), '/vice-president')

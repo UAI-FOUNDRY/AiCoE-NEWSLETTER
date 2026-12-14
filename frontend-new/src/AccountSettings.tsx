@@ -124,10 +124,10 @@ export function AccountSettings() {
     <div className="mx-auto max-w-4xl px-5 py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Account Settings</p>
+          <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Account Settings</p>
           <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">Profile &amp; security</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65">
-            Review your Universal AI University account details and update your password while signed in.
+            Review your Universal Ai University account details and update your password while signed in.
           </p>
         </div>
         {portalPath && (
@@ -140,22 +140,22 @@ export function AccountSettings() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <section aria-labelledby="profile-summary-heading" className="rounded-2xl border border-ink/10 bg-white p-6">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck size={18} className="text-violet" aria-hidden />
+            <ShieldCheck size={18} className="text-brand" aria-hidden />
             <h2 id="profile-summary-heading" className="text-xl font-bold tracking-tight">
               Account profile
             </h2>
           </div>
           <dl className="mt-5 space-y-4 text-sm">
             <div>
-              <dt className="font-mono text-xs uppercase tracking-wider text-ink/55">Full name</dt>
+              <dt className="font-mono text-xs uppercase tracking-wider text-ink/60">Full name</dt>
               <dd className="mt-1 font-semibold text-ink">{user.name}</dd>
             </div>
             <div>
-              <dt className="font-mono text-xs uppercase tracking-wider text-ink/55">University email</dt>
+              <dt className="font-mono text-xs uppercase tracking-wider text-ink/60">University email</dt>
               <dd className="mt-1 break-all text-ink/85">{user.email}</dd>
             </div>
             <div>
-              <dt className="font-mono text-xs uppercase tracking-wider text-ink/55">Role</dt>
+              <dt className="font-mono text-xs uppercase tracking-wider text-ink/60">Role</dt>
               <dd className="mt-1 text-ink/85">{roleLabel(user)}</dd>
             </div>
           </dl>
@@ -163,7 +163,7 @@ export function AccountSettings() {
 
         <section aria-labelledby="update-password-heading" className="rounded-2xl border border-ink/10 bg-white p-6">
           <div className="flex items-center gap-2.5">
-            <KeyRound size={18} className="text-violet" aria-hidden />
+            <KeyRound size={18} className="text-brand" aria-hidden />
             <h2 id="update-password-heading" className="text-xl font-bold tracking-tight">
               Update Password
             </h2>

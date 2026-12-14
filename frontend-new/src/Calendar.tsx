@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Club, Ev } from './mock'
-import { Badge, clubName, localDate, ymd } from './ui'
+import { clubName, localDate, ymd } from './ui'
 
 // One colour per club so the calendar can be read at a glance.
 const TONE: Record<string, string> = { 'ai-connectx': '#f9c4de', 'ai-foundry': '#c4f3dc', 'ai-builders': '#c6e4ff', 'ai-pulse': '#ffe9a8' }
@@ -18,7 +18,7 @@ export default function Calendar({ events, clubs, onOpen }: { events: Ev[]; club
   const move = (n: number) => { setCur(new Date(y, mo + n, 1)); setSel(null) }
   const title = cur.toLocaleString('en', { month: 'long', year: 'numeric' })
   return (
-    <div className="cal grid gap-6 lg:grid-cols-[1.7fr_1fr]">
+    <div className="cal grid items-start gap-6 lg:grid-cols-[1.7fr_1fr]">
       <div className="cal-card">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="cal-title" aria-live="polite">{title}</h3>
@@ -48,8 +48,8 @@ export default function Calendar({ events, clubs, onOpen }: { events: Ev[]; club
           {clubs.map(c => <li key={c.slug} className="flex items-center gap-2"><i className="h-3 w-3 rounded-full" style={{ background: TONE[c.slug] ?? '#9ca3af' }} />{c.name}</li>)}
         </ul>
       </div>
-      <aside className="cal-card cal-agenda" aria-label="Events list">
-        <p className="mb-1 text-xs font-semibold tracking-widest text-ink/55">{sel ? localDate(sel).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase() : `ALL EVENTS IN ${cur.toLocaleString('en', { month: 'long' }).toUpperCase()}`}</p>
+      <aside className="cal-card cal-agenda lg:sticky lg:top-28" aria-label="Events list">
+        <p className="mb-1 text-xs font-semibold tracking-widest text-ink/60">{sel ? localDate(sel).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase() : `ALL EVENTS IN ${cur.toLocaleString('en', { month: 'long' }).toUpperCase()}`}</p>
         {list.length ? <ul className="mt-3 space-y-2">{list.map(e => {
           const d = localDate(e.date)
           return <li key={e.id}>
@@ -58,12 +58,9 @@ export default function Calendar({ events, clubs, onOpen }: { events: Ev[]; club
                 <span className="agenda-date shrink-0" style={{ background: TONE[e.club] ?? '#e5e7eb' }}><b>{d.getDate()}</b>{d.toLocaleString('en', { month: 'short' })}</span>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-semibold">{e.title}</h4>
-                  <p className="mt-1 text-xs text-ink/60">{d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                  <p className="mt-1 text-xs text-ink/60">{clubName(e.club)} · {e.venue}</p>
-                  <p className="mt-2 text-sm leading-6 text-ink/75">{e.short}</p>
-                  <div className="mt-2"><Badge s={e.status} /></div>
-                  {e.img && <img src={e.img} alt="" loading="lazy" className="mt-3 max-h-40 w-full rounded-lg object-cover" />}
-                  <button type="button" className="mt-3 text-sm font-semibold underline underline-offset-2" onClick={() => onOpen(e)}>View event details</button>
+                  <p className="mt-1 text-xs text-ink/60">{d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}{e.time ? ` · ${e.time}` : ''}</p>
+                  <p className="mt-0.5 text-xs text-ink/60">{clubName(e.club)} · {e.venue}</p>
+                  <button type="button" className="mt-2 text-sm font-semibold text-brand underline-offset-2 hover:underline" onClick={() => onOpen(e)}>View details</button>
                 </div>
               </div>
             </article>

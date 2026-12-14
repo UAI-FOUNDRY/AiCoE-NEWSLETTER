@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, Bookmark, BookmarkCheck, Briefcase, CheckCheck, Megaphone, MessageSquarePlus, Search } from 'lucide-react'
+import { Bell, Bookmark, BookmarkCheck, Briefcase, CalendarDays, CheckCheck, MapPin, Megaphone, MessageSquarePlus, Search, Users } from 'lucide-react'
 import Calendar from './Calendar'
 import Socials from './Socials'
 import { useStore } from './store'
@@ -15,7 +15,7 @@ import {
   type Opportunity,
   type StudentFeedbackItem,
 } from './api'
-import { Badge, btn, clubName, fmt, ghost, input, ymd } from './ui'
+import { Badge, btn, clubName, fmt, fmtDateTime, ghost, input, isPastEvent, plural, useLoginLink, ymd } from './ui'
 
 const API_ORIGIN = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const posterSrc = (path?: string) => (path ? `${API_ORIGIN}${path}` : undefined)
@@ -24,10 +24,10 @@ const OPPORTUNITY_CATEGORIES: Opportunity['category'][] = ['Hackathon', 'Competi
 function DataNotice() {
   const { dataError, dataLoading, reload } = useStore()
   return dataError ? (
-    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-      <span>{dataError}</span>
+    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <span>We couldn't load the latest campus updates. Please try again in a moment.</span>
       <button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" disabled={dataLoading} onClick={() => void reload()}>
-        {dataLoading ? 'Retrying…' : 'Retry'}
+        {dataLoading ? 'Retrying…' : 'Try again'}
       </button>
     </div>
   ) : null
@@ -45,20 +45,34 @@ function MembershipBadge({ status }: { status?: 'pending' | 'approved' | 'reject
   return <span className={`rounded-full px-2.5 py-1 font-mono text-xs ${styles}`}>{labels[status]}</span>
 }
 
-function EventDetails({ event, onClose }: { event: Ev; onClose: () => void }) {
-  const { user, register, savedEventIds, toggleSaveEvent } = useStore()
+export function EventDetails({ event, onClose }: { event: Ev; onClose: () => void }) {
+  const { user, clubs, register, savedEventIds, toggleSaveEvent } = useStore()
+  const loginLink = useLoginLink()
+  const registerLink = useLoginLink('register')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [bookmarking, setBookmarking] = useState(false)
   const isSaved = savedEventIds.includes(event.id)
+  const ended = isPastEvent(event)
+  const club = clubs.find(item => item.slug === event.club)
+  const image = posterSrc(event.posterUrl) ?? event.img
+  const isFull = event.expectedParticipants != null && event.expectedParticipants > 0 && (event.registrationCount ?? 0) >= event.expectedParticipants
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const previous = document.body.style.overflow
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previous }
+  }, [onClose])
 
   const saveRegistration = async () => {
     setSaving(true)
     setError('')
     try {
       const result = await register(event.id)
-      setMessage(result.alreadyRegistered ? 'You are already registered for this event.' : 'Registration saved to your campus account.')
+      setMessage(result.alreadyRegistered ? 'You are already registered for this event.' : 'You are registered. It is now in your Student Portal.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not register for this event.')
     } finally {
@@ -79,38 +93,50 @@ function EventDetails({ event, onClose }: { event: Ev; onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink/60 p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="event-dialog-title" className="my-auto w-full max-w-xl rounded-2xl bg-mist p-6 shadow-2xl sm:p-8">
-        <button type="button" className="float-right rounded-full px-3 py-1 hover:bg-ink/10" onClick={onClose} aria-label="Close event details">×</button>
-        <p className="font-mono text-xs uppercase tracking-widest text-ink/55">{event.category} · {clubName(event.club)}</p>
-        <h2 id="event-dialog-title" className="mt-3 text-3xl font-bold">{event.title}</h2>
-        {event.posterUrl && <img className="mt-5 max-h-80 w-full rounded-xl bg-white object-contain" src={posterSrc(event.posterUrl)} alt={`${event.title} poster`} />}
-        <p className="mt-3 text-sm text-ink/65">{fmt(event.date)} · {event.venue}</p>
-        <p className="mt-5 leading-7">{event.short}</p>
-        <p className="mt-3 text-sm text-ink/65">
-          {event.time || 'Time not set'} · {event.expectedParticipants ?? 'Not specified'} expected participants
-          {event.expectedParticipants != null && event.expectedParticipants > 0 ? ` (${event.registrationCount ?? 0} registered)` : ''}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {(() => {
-            const isFull = event.expectedParticipants != null && event.expectedParticipants > 0 && (event.registrationCount ?? 0) >= event.expectedParticipants
-            if (!user) return <Link className={btn} to="/login">Log in to register</Link>
-            return (
+    <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink/60 p-4 backdrop-blur-sm" data-lenis-prevent onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="event-dialog-title" className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        {image && <img className="max-h-72 w-full bg-slate-100 object-cover" src={image} alt={`${event.title} poster`} />}
+        <div className="p-6 sm:p-8">
+          <div className="flex items-start justify-between gap-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand">{event.category} · {clubName(event.club)}</p>
+            <button type="button" autoFocus className="-mr-2 -mt-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl text-ink/60 hover:bg-ink/5 hover:text-ink" onClick={onClose} aria-label="Close event details">×</button>
+          </div>
+          <h2 id="event-dialog-title" className="mt-2 text-3xl font-bold">{event.title}</h2>
+          <dl className="mt-4 grid gap-2 text-sm text-ink/75 sm:grid-cols-2">
+            <div className="flex items-center gap-2"><CalendarDays size={16} aria-hidden className="text-ink/60" /><dt className="sr-only">Date</dt><dd>{fmt(event.date)}{event.time ? ` · ${event.time}` : ''}</dd></div>
+            <div className="flex items-center gap-2"><MapPin size={16} aria-hidden className="text-ink/60" /><dt className="sr-only">Venue</dt><dd>{event.venue || 'Venue to be announced'}</dd></div>
+            {event.expectedParticipants != null && event.expectedParticipants > 0 && <div className="flex items-center gap-2"><Users size={16} aria-hidden className="text-ink/60" /><dt className="sr-only">Seats</dt><dd>{event.registrationCount ?? 0} of {event.expectedParticipants} seats taken</dd></div>}
+          </dl>
+          <p className="mt-5 leading-7 text-ink/80">{event.short}</p>
+          {club && (club.president || club.phone) && (
+            <div className="mt-5 rounded-xl border border-ink/10 bg-slate-50 p-4 text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink/60">Organised by {club.name}</p>
+              {club.president && <p className="mt-1.5">President: <strong>{club.president}</strong></p>}
+              {club.phone && <p className="mt-1">Phone: <a className="font-semibold underline decoration-ink/30 underline-offset-2" href={`tel:${club.phone.replace(/[^+\d]/g, '')}`}>{club.phone}</a></p>}
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap gap-3">
+            {ended ? (
+              <p className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-medium text-ink/70">This event has ended.</p>
+            ) : !user ? (
+              <Link className={btn} {...loginLink}>Log in to register</Link>
+            ) : (
               <button type="button" disabled={saving || !!message || isFull} className={btn} onClick={() => void saveRegistration()}>
                 {saving ? 'Registering…' : message ? 'Registered' : isFull ? 'Event full' : 'Register for event'}
               </button>
-            )
-          })()}
-          {user && (
-            <button type="button" disabled={bookmarking} className={ghost} onClick={() => void handleBookmark()}>
-              {isSaved ? <BookmarkCheck size={16} className="mr-1.5" aria-hidden /> : <Bookmark size={16} className="mr-1.5" aria-hidden />}
-              {isSaved ? 'Saved' : 'Save event'}
-            </button>
-          )}
-          {event.regUrl && <a className={ghost} href={event.regUrl} target="_blank" rel="noopener noreferrer">Organizer registration</a>}
+            )}
+            {user ? (
+              <button type="button" disabled={bookmarking} className={ghost} onClick={() => void handleBookmark()}>
+                {isSaved ? <BookmarkCheck size={16} aria-hidden /> : <Bookmark size={16} aria-hidden />}
+                {isSaved ? 'Saved' : 'Save event'}
+              </button>
+            ) : !ended && <Link className={ghost} {...loginLink}><Bookmark size={16} aria-hidden />Save event</Link>}
+            {event.regUrl && !ended && <a className={ghost} href={event.regUrl} target="_blank" rel="noopener noreferrer">Organiser's registration page</a>}
+          </div>
+          {!user && !ended && <p className="mt-3 text-xs text-ink/60">New here? <Link className="font-semibold text-brand underline" {...registerLink}>Create a free student account</Link> with your university email.</p>}
+          {message && <p role="status" className="mt-4 text-sm text-emerald-800">{message}</p>}
+          {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         </div>
-        {message && <p role="status" className="mt-4 text-sm text-emerald-800">{message}</p>}
-        {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       </section>
     </div>
   )
@@ -118,6 +144,7 @@ function EventDetails({ event, onClose }: { event: Ev; onClose: () => void }) {
 
 export function EventsPage() {
   const { events, clubs, dataLoading, user, savedEventIds, toggleSaveEvent } = useStore()
+  const loginLink = useLoginLink()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [club, setClub] = useState('')
@@ -139,19 +166,21 @@ export function EventsPage() {
         {items.map(event => {
           const isSaved = savedEventIds.includes(event.id)
           return (
-            <article key={event.id} className="flex flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white/75 transition hover:-translate-y-1 hover:shadow-lg">
-              {event.posterUrl && <img className="h-44 w-full bg-white object-contain" src={posterSrc(event.posterUrl)} alt={`${event.title} poster`} />}
+            <article key={event.id} className="card-lift flex flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white">
+              {(event.posterUrl || event.img) && <img className="h-44 w-full bg-slate-100 object-cover" src={posterSrc(event.posterUrl) ?? event.img} alt="" loading="lazy" />}
               <div className="flex flex-1 flex-col p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs text-ink/55">{event.category} · {clubName(event.club)}</span>
-                  {user && (
+                  <span className="font-mono text-xs text-ink/60">{event.category} · {clubName(event.club)}</span>
+                  {!user ? (
+                    <Link {...loginLink} aria-label={`Log in to save ${event.title}`} className="rounded-full p-1.5 text-ink/60 hover:bg-ink/5 hover:text-brand"><Bookmark size={16} aria-hidden /></Link>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => void toggleSaveEvent(event.id)}
                       aria-label={isSaved ? `Remove ${event.title} from saved events` : `Save ${event.title}`}
-                      className="rounded-full p-1.5 text-ink/60 hover:bg-ink/5 hover:text-violet"
+                      className="rounded-full p-1.5 text-ink/60 hover:bg-ink/5 hover:text-brand"
                     >
-                      {isSaved ? <BookmarkCheck size={16} className="text-violet" aria-hidden /> : <Bookmark size={16} aria-hidden />}
+                      {isSaved ? <BookmarkCheck size={16} className="text-brand" aria-hidden /> : <Bookmark size={16} aria-hidden />}
                     </button>
                   )}
                 </div>
@@ -159,7 +188,7 @@ export function EventsPage() {
                 <p className="mt-3 line-clamp-3 text-sm text-ink/65">{event.short}</p>
                 <p className="mt-4 text-sm text-ink/75">{fmt(event.date)} · {event.time || 'Time not set'} · {event.venue}</p>
                 <div className="mt-4 pt-2">
-                  <button type="button" className={ghost} onClick={() => setSelected(event)}>View &amp; Register</button>
+                  <button type="button" className={ghost} onClick={() => setSelected(event)}>{isPastEvent(event) ? 'View details' : 'View & register'}</button>
                 </div>
               </div>
             </article>
@@ -167,22 +196,22 @@ export function EventsPage() {
         })}
       </div>
     ) : (
-      <p className="rounded-2xl bg-white/75 p-8 text-center text-ink/60">{dataLoading ? 'Loading published events…' : 'No published events match your filters.'}</p>
+      <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading published events…' : 'No published events match your filters.'}</p>
     )
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
-      <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Campus events</p>
+      <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Campus events</p>
       <h1 className="mt-3 text-5xl font-bold tracking-tight">Find your next event</h1>
       <p className="mt-4 max-w-2xl text-ink/65">Search approved campus events, bookmark favourites, filter by category, view details, and register with your account.</p>
       <div className="my-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_220px_220px]">
-        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events, clubs, venues" aria-label="Search events" /></label>
+        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events, clubs, venues" aria-label="Search events" /></label>
         <select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter by category"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
         <select className={input} value={club} onChange={e => setClub(e.target.value)} aria-label="Filter by club"><option value="">All clubs</option>{clubs.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select>
       </div>
       {visible.length ? <><section className="mb-10"><h2 className="mb-4 text-2xl font-bold">Upcoming events</h2>{renderEvents(upcoming)}</section><section><h2 className="mb-4 text-2xl font-bold">Previous events</h2>{renderEvents(previous)}</section></>
-        : <p className="rounded-2xl bg-white/75 p-8 text-center text-ink/60">{dataLoading ? 'Loading published events…' : 'No published events match your filters.'}</p>}
+        : <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading published events…' : 'No published events match your filters.'}</p>}
       {selected && <EventDetails event={selected} onClose={() => setSelected(null)} />}
       <p className="sr-only">{clubs.length} clubs available</p>
     </div>
@@ -311,7 +340,7 @@ export function StudentPortal() {
   return (
     <>
       <header className="mx-auto max-w-6xl px-5 pt-12">
-        <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Student Portal</p>
+        <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Student Portal</p>
         <h1 className="mt-3 text-5xl font-bold tracking-tight">Campus Hub</h1>
         <p className="mt-4 max-w-2xl text-ink/65">Manage your club memberships, saved events, registrations, notifications, and campus feedback.</p>
         <div className="mt-5 flex flex-wrap gap-3">
@@ -324,13 +353,13 @@ export function StudentPortal() {
 
       {/* Notifications */}
       <section id="notifications" className="mx-auto max-w-6xl px-5 pt-10" aria-labelledby="notifications-heading">
-        <div className="rounded-2xl border border-ink/10 bg-white/85 p-6">
+        <div className="rounded-2xl border border-ink/10 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Bell size={20} className="text-violet" aria-hidden />
+              <Bell size={20} className="text-brand" aria-hidden />
               <div>
                 <h2 id="notifications-heading" className="text-2xl font-bold tracking-tight">
-                  Notifications {unreadNotifications > 0 && <span className="ml-1 rounded-full bg-violet px-2.5 py-0.5 text-xs font-semibold text-white">{unreadNotifications} unread</span>}
+                  Notifications {unreadNotifications > 0 && <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">{unreadNotifications} unread</span>}
                 </h2>
                 <p className="mt-0.5 text-xs text-ink/60">Membership decisions, club announcements, and event updates.</p>
               </div>
@@ -347,14 +376,14 @@ export function StudentPortal() {
           {notifications.length ? (
             <ul className="mt-4 space-y-2.5">
               {notifications.slice(0, 12).map(n => (
-                <li key={n.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${n.isRead ? 'border-ink/10 bg-white/60' : 'border-violet/30 bg-violet/5'}`}>
+                <li key={n.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${n.isRead ? 'border-ink/10 bg-white/60' : 'border-brand/30 bg-brand/5'}`}>
                   <div>
                     <div className="flex items-center gap-2">
-                      {!n.isRead && <span className="h-2 w-2 rounded-full bg-violet" aria-hidden />}
+                      {!n.isRead && <span className="h-2 w-2 rounded-full bg-brand" aria-hidden />}
                       <p className="font-semibold text-ink">{n.title}</p>
                     </div>
                     <p className="mt-1 text-sm text-ink/70">{n.message}</p>
-                    <p className="mt-1 font-mono text-[11px] text-ink/50">{new Date(n.createdAt).toLocaleString()}</p>
+                    <p className="mt-1 font-mono text-[11px] text-ink/60">{fmtDateTime(n.createdAt)}</p>
                   </div>
                   <button
                     type="button"
@@ -374,7 +403,7 @@ export function StudentPortal() {
 
       {/* My Clubs */}
       <section className="mx-auto max-w-6xl px-5 pt-8" aria-labelledby="my-clubs-heading">
-        <div className="rounded-2xl border border-ink/10 bg-white/85 p-6">
+        <div className="rounded-2xl border border-ink/10 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="my-clubs-heading" className="text-2xl font-bold tracking-tight">My Clubs</h2>
@@ -394,18 +423,18 @@ export function StudentPortal() {
                       <h3 className="text-lg font-bold">{club.name}</h3>
                       <MembershipBadge status={club.membershipStatus} />
                     </div>
-                    <p className="mt-1 font-mono text-xs text-ink/55">{club.category || 'Campus Club'} · {club.memberCount} members</p>
+                    <p className="mt-1 font-mono text-xs text-ink/60">{club.category || 'Campus Club'} · {club.memberCount} members</p>
                     <p className="mt-2 text-sm text-ink/70">{club.blurb}</p>
                     {club.membershipStatus === 'rejected' && club.reviewNote && (
                       <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">Note: {club.reviewNote}</p>
                     )}
                     {club.membershipStatus === 'approved' && clubUpcoming.length > 0 && (
                       <div className="mt-3 border-t border-ink/10 pt-2">
-                        <p className="font-mono text-[11px] uppercase text-ink/55">Club Events</p>
+                        <p className="font-mono text-[11px] uppercase text-ink/60">Club Events</p>
                         <ul className="mt-1 space-y-1 text-xs">
                           {clubUpcoming.slice(0, 3).map(ev => (
                             <li key={ev.id}>
-                              <button type="button" className="underline hover:text-violet" onClick={() => setSelectedEvent(ev)}>
+                              <button type="button" className="underline hover:text-brand" onClick={() => setSelectedEvent(ev)}>
                                 {ev.title} ({fmt(ev.date)})
                               </button>
                             </li>
@@ -434,7 +463,7 @@ export function StudentPortal() {
           {myClubAnnouncements.length > 0 && (
             <div className="mt-6 border-t border-ink/10 pt-4">
               <div className="flex items-center gap-2">
-                <Megaphone size={16} className="text-violet" aria-hidden />
+                <Megaphone size={16} className="text-brand" aria-hidden />
                 <h3 className="font-bold">My Club Announcements</h3>
               </div>
               <ul className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -457,7 +486,7 @@ export function StudentPortal() {
 
       {/* Saved Events */}
       <section className="mx-auto max-w-6xl px-5 pt-8" aria-labelledby="saved-events-heading">
-        <div className="rounded-2xl border border-ink/10 bg-white/85 p-6">
+        <div className="rounded-2xl border border-ink/10 bg-white p-6">
           <h2 id="saved-events-heading" className="text-2xl font-bold tracking-tight">Saved Events</h2>
           <p className="mt-1 text-sm text-ink/65">Events you bookmarked for quick access.</p>
           {savedEvents.length ? (
@@ -465,7 +494,7 @@ export function StudentPortal() {
               {savedEvents.map(ev => (
                 <li key={ev.id} className="flex flex-col justify-between gap-3 rounded-xl border border-ink/10 bg-white p-4">
                   <div>
-                    <p className="font-mono text-xs text-ink/55">{clubName(ev.club)} · {ev.category}</p>
+                    <p className="font-mono text-xs text-ink/60">{clubName(ev.club)} · {ev.category}</p>
                     <h3 className="mt-1 font-bold">{ev.title}</h3>
                     <p className="mt-1 font-mono text-xs text-ink/60">{fmt(ev.date)} · {ev.venue}</p>
                   </div>
@@ -490,7 +519,7 @@ export function StudentPortal() {
 
       {/* My Registrations */}
       <section className="mx-auto max-w-6xl px-5 pt-8" aria-labelledby="my-registrations-heading">
-        <div className="rounded-2xl border border-ink/10 bg-white/85 p-6">
+        <div className="rounded-2xl border border-ink/10 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="my-registrations-heading" className="text-2xl font-bold tracking-tight">My Registrations</h2>
@@ -511,11 +540,11 @@ export function StudentPortal() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge s={reg.status} />
-                      <span className="font-mono text-xs text-ink/55">{clubName(reg.club)} · {reg.category}</span>
+                      <span className="font-mono text-xs text-ink/60">{clubName(reg.club)} · {reg.category}</span>
                     </div>
                     <h3 className="mt-2 font-bold">{reg.title}</h3>
                     <p className="mt-1 font-mono text-xs text-ink/60">{fmt(reg.date)} · {reg.time || 'Time not set'} · {reg.venue}</p>
-                    <p className="mt-1 font-mono text-[11px] text-ink/50">Registered {new Date(reg.registeredAt).toLocaleString()}</p>
+                    <p className="mt-1 font-mono text-[11px] text-ink/60">Registered {fmtDateTime(reg.registeredAt)}</p>
                   </div>
                   <div>
                     <button
@@ -531,17 +560,17 @@ export function StudentPortal() {
               ))}
             </ul>
           ) : (
-            <p className="mt-4 text-sm text-ink/60">You have not registered for any events yet. Browse upcoming events below to register.</p>
+            <p className="mt-4 text-sm text-ink/60">You have not registered for any events yet. <Link to="/events" className="underline">Browse upcoming events</Link> to register.</p>
           )}
         </div>
       </section>
 
       {/* Student Feedback */}
       <section className="mx-auto max-w-6xl px-5 pt-8" aria-labelledby="student-feedback-heading">
-        <div className="grid gap-6 rounded-2xl border border-ink/10 bg-white/85 p-6 lg:grid-cols-2">
+        <div className="grid gap-6 rounded-2xl border border-ink/10 bg-white p-6 lg:grid-cols-2">
           <form onSubmit={handleFeedbackSubmit} className="space-y-3" noValidate>
             <div className="flex items-center gap-2">
-              <MessageSquarePlus size={18} className="text-violet" aria-hidden />
+              <MessageSquarePlus size={18} className="text-brand" aria-hidden />
               <h2 id="student-feedback-heading" className="text-2xl font-bold tracking-tight">Student Feedback</h2>
             </div>
             <p className="text-sm text-ink/65">Share campus suggestions, club ideas, or event feedback with administrators.</p>
@@ -574,8 +603,8 @@ export function StudentPortal() {
                 {feedbackList.map(item => (
                   <li key={item.id} className="rounded-xl border border-ink/10 bg-white p-3.5 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-ink/55">{item.category}</span>
-                      <span className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] ${item.status === 'reviewed' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
+                      <span className="font-mono text-xs text-ink/60">{item.category}</span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${item.status === 'reviewed' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
                         {item.status}
                       </span>
                     </div>
@@ -592,8 +621,7 @@ export function StudentPortal() {
         </div>
       </section>
 
-      <EventsPage />
-      <CalendarPage />
+      <div className="pb-16" />
       {selectedEvent && <EventDetails event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
     </>
   )
@@ -601,6 +629,7 @@ export function StudentPortal() {
 
 export function ClubsPage() {
   const { clubs, events, announcements, user, join, leave, dataLoading } = useStore()
+  const loginLink = useLoginLink()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -649,11 +678,11 @@ export function ClubsPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
-      <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Student communities</p>
+      <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Student communities</p>
       <h1 className="mt-3 text-5xl font-bold tracking-tight">Explore Clubs</h1>
       <p className="mt-4 max-w-2xl text-ink/65">Search clubs, explore their events and announcements, and apply for membership.</p>
       <div className="my-8 grid gap-3 sm:grid-cols-[1fr_260px]">
-        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search clubs by name or topic" aria-label="Search clubs" /></label>
+        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search clubs by name or topic" aria-label="Search clubs" /></label>
         <select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter clubs by category"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
       </div>
       {feedback && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{feedback}</p>}
@@ -664,21 +693,21 @@ export function ClubsPage() {
             const clubEvents = events.filter(e => e.status === 'published' && e.club === club.slug)
             const busy = busyClubId === club.id
             return (
-              <article key={club.id} className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-white/75 p-6">
+              <article key={club.id} className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-white p-6">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-mono text-xs uppercase tracking-wider text-ink/50">{club.memberCount} members · {clubEvents.length} events</p>
+                    <p className="font-mono text-xs uppercase tracking-wider text-ink/60">{plural(club.memberCount, 'member')} · {plural(clubEvents.length, 'event')}</p>
                     <MembershipBadge status={club.membershipStatus} />
                   </div>
                   <h2 className="mt-3 text-2xl font-bold">{club.name}</h2>
-                  {club.category && <p className="mt-1 font-mono text-xs text-violet">{club.category}</p>}
+                  {club.category && <p className="mt-1 font-mono text-xs text-brand">{club.category}</p>}
                   <p className="mt-3 min-h-12 text-sm leading-6 text-ink/65">{club.blurb}</p>
                 </div>
                 <div>
                   <div className="mt-5 flex flex-wrap items-center gap-2.5">
                     <button className={ghost} type="button" onClick={() => { setSelectedId(club.id); setFeedback(''); setError('') }}>Details</button>
                     {!user ? (
-                      <Link className={btn} to="/login">Log in to join</Link>
+                      <Link className={btn} {...loginLink}>Log in to join</Link>
                     ) : club.membershipStatus === 'approved' ? (
                       user.role !== 'club_admin' && (
                         <button type="button" disabled={busy} onClick={() => void handleLeave(club.id)} className="rounded-full border border-red-200 px-3.5 py-2 font-mono text-xs text-red-700 hover:bg-red-50">
@@ -702,7 +731,7 @@ export function ClubsPage() {
           })}
         </div>
       ) : (
-        <p className="rounded-2xl bg-white/75 p-8 text-center text-ink/60">{dataLoading ? 'Loading clubs…' : 'No clubs match your search.'}</p>
+        <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading clubs…' : 'No clubs match your search.'}</p>
       )}
 
       {selected && (
@@ -713,14 +742,14 @@ export function ClubsPage() {
               <h2 id="club-dialog-title" className="text-3xl font-bold">{selected.name}</h2>
               <MembershipBadge status={selected.membershipStatus} />
             </div>
-            <p className="mt-1 font-mono text-xs text-ink/55">{selected.category || 'Campus Club'} · {selected.memberCount} approved members</p>
+            <p className="mt-1 font-mono text-xs text-ink/60">{selected.category || 'Campus Club'} · {selected.memberCount} approved members</p>
             <p className="mt-4 leading-7 text-ink/75">{selected.blurb || 'Club description not provided.'}</p>
             {selected.president && <p className="mt-3 text-sm"><strong>President:</strong> {selected.president}</p>}
             <Socials links={selected.socials} name={selected.name} className="mt-4" />
 
             <div className="mt-6 space-y-4 border-t border-ink/10 pt-4">
               <div>
-                <h3 className="font-mono text-xs uppercase tracking-wider text-ink/55">Club Events ({selectedEvents.length})</h3>
+                <h3 className="font-mono text-xs uppercase tracking-wider text-ink/60">Club Events ({selectedEvents.length})</h3>
                 {selectedEvents.length ? (
                   <ul className="mt-2 space-y-2 text-sm">
                     {selectedEvents.map(ev => (
@@ -736,7 +765,7 @@ export function ClubsPage() {
               </div>
 
               <div>
-                <h3 className="font-mono text-xs uppercase tracking-wider text-ink/55">Club Announcements ({selectedAnnouncements.length})</h3>
+                <h3 className="font-mono text-xs uppercase tracking-wider text-ink/60">Club Announcements ({selectedAnnouncements.length})</h3>
                 {selectedAnnouncements.length ? (
                   <ul className="mt-2 space-y-2 text-sm">
                     {selectedAnnouncements.map(a => (
@@ -810,7 +839,7 @@ export function OpportunitiesPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
-      <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-ink/55">
+      <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-ink/60">
         <Briefcase size={15} aria-hidden />
         <span>Campus Opportunities</span>
       </div>
@@ -818,7 +847,7 @@ export function OpportunitiesPage() {
       <p className="mt-4 max-w-2xl text-ink/65">Discover upcoming hackathons, competitions, workshops, internships, and volunteering opportunities.</p>
 
       <div className="my-8 grid gap-3 sm:grid-cols-[1fr_240px]">
-        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search opportunities" aria-label="Search opportunities" /></label>
+        <label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search opportunities" aria-label="Search opportunities" /></label>
         <select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter opportunities by category">
           <option value="">All categories</option>
           {OPPORTUNITY_CATEGORIES.map(c => <option key={c}>{c}</option>)}
@@ -828,11 +857,11 @@ export function OpportunitiesPage() {
       {visible.length ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map(item => (
-            <article key={item.id} className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-white/80 p-6">
+            <article key={item.id} className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-white p-6">
               <div>
-                <span className="rounded-full bg-violet/10 px-2.5 py-1 font-mono text-xs text-violet">{item.category}</span>
+                <span className="rounded-full bg-brand/10 px-2.5 py-1 font-mono text-xs text-brand">{item.category}</span>
                 <h2 className="mt-3 text-xl font-bold">{item.title}</h2>
-                <p className="mt-1 font-mono text-xs text-ink/55">{item.organization}</p>
+                <p className="mt-1 font-mono text-xs text-ink/60">{item.organization}</p>
                 <p className="mt-3 text-sm leading-6 text-ink/70">{item.description}</p>
               </div>
               <div className="mt-4 border-t border-ink/10 pt-3">
@@ -845,7 +874,7 @@ export function OpportunitiesPage() {
           ))}
         </div>
       ) : (
-        <p className="rounded-2xl bg-white/75 p-8 text-center text-ink/60">{dataLoading ? 'Loading opportunities…' : 'No opportunities match your search.'}</p>
+        <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading opportunities…' : 'No opportunities match your search.'}</p>
       )}
 
       {canPublish && (
@@ -903,14 +932,14 @@ export function CalendarPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
-      <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Campus calendar</p>
+      <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Campus calendar</p>
       <h1 className="mt-3 text-5xl font-bold tracking-tight">Plan the month</h1>
       <p className="mt-4 max-w-2xl text-ink/65">Browse approved event dates, filter the calendar, and open each day for its event details.</p>
       <label className="my-7 block max-w-xs"><span className="sr-only">Filter calendar by category</span><select className={input} value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
       {dataLoading && !events.length && <p role="status" className="mb-5 text-sm text-ink/60">Loading calendar events…</p>}
       {dataError && <button type="button" className={`${ghost} mb-5`} onClick={() => void reload()} disabled={dataLoading}>{dataLoading ? 'Refreshing…' : 'Retry loading campus data'}</button>}
       <Calendar events={filtered} clubs={clubs} onOpen={setSelected} />
-      <section className="mt-10"><h2 className="mb-4 text-2xl font-bold">Upcoming events</h2>{upcoming.length ? <ul className="grid gap-3 sm:grid-cols-2">{upcoming.map(event => <li key={event.id} className="rounded-xl bg-white/75 p-4"><button className="w-full text-left" type="button" onClick={() => setSelected(event)}><span className="font-semibold">{event.title}</span><span className="mt-1 block text-sm text-ink/60">{fmt(event.date)} · {event.venue}</span></button></li>)}</ul> : <p className="rounded-xl bg-white/75 p-5 text-sm text-ink/60">No upcoming events match this category.</p>}</section>
+      <section className="mt-10"><h2 className="mb-4 text-2xl font-bold">Upcoming events</h2>{upcoming.length ? <ul className="grid gap-3 sm:grid-cols-2">{upcoming.map(event => <li key={event.id} className="rounded-xl bg-white p-4"><button className="w-full text-left" type="button" onClick={() => setSelected(event)}><span className="font-semibold">{event.title}</span><span className="mt-1 block text-sm text-ink/60">{fmt(event.date)} · {event.venue}</span></button></li>)}</ul> : <p className="rounded-xl bg-white p-5 text-sm text-ink/60">No upcoming events match this category.</p>}</section>
       {selected && <EventDetails event={selected} onClose={() => setSelected(null)} />}
     </div>
   )
@@ -931,15 +960,15 @@ export function NewsletterPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
-      <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Campus newsletter</p>
+      <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Campus newsletter</p>
       <h1 className="mt-3 text-5xl font-bold tracking-tight">Stories and announcements</h1>
       <p className="mt-4 max-w-2xl text-ink/65">Search published campus stories, filter by category, and expand articles to read the full story.</p>
-      {featured && <article className="my-8 rounded-2xl bg-ink p-7 text-white sm:p-9"><p className="font-mono text-xs uppercase tracking-widest text-white/60">Featured · {featured.category}</p><h2 className="mt-3 text-3xl font-bold">{featured.title}</h2><p className="mt-4 max-w-3xl leading-7 text-white/75">{featured.summary}</p><button className="mt-5 underline" type="button" onClick={() => setExpanded(expanded === featured.id ? null : featured.id)}>{expanded === featured.id ? 'Read less' : 'Read full story'}</button>{expanded === featured.id && <p className="mt-4 max-w-3xl whitespace-pre-wrap leading-7 text-white/80">{featured.content}</p>}</article>}
-      <div className="my-8 grid gap-3 sm:grid-cols-[1fr_240px]"><label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search articles" aria-label="Search articles" /></label><select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter articles by category"><option>All</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div>
-      {visible.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{visible.map(article => <article key={article.id} className="rounded-2xl border border-ink/10 bg-white/75 p-6"><p className="font-mono text-xs uppercase text-ink/50">{article.category} · {new Date(article.publishedAt).toLocaleDateString()}</p><h2 className="mt-3 text-xl font-bold">{article.title}</h2><p className="mt-3 text-sm leading-6 text-ink/65">{article.summary}</p>{expanded === article.id && <p className="mt-4 whitespace-pre-wrap border-l-2 border-violet pl-4 text-sm leading-6 text-ink/75">{article.content}</p>}<button type="button" className="mt-5 font-mono text-sm underline" aria-expanded={expanded === article.id} onClick={() => setExpanded(expanded === article.id ? null : article.id)}>{expanded === article.id ? 'Read less' : 'Read more'}</button></article>)}</div>
-        : <p className="rounded-2xl bg-white/75 p-8 text-center text-ink/60">{dataLoading ? 'Loading newsletter…' : 'No published articles match your search.'}</p>}
-      <section className="mt-12"><h2 className="mb-5 text-2xl font-bold">Announcements</h2>{announcements.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{announcements.map(item => <article key={item.id} className="rounded-2xl border border-ink/10 bg-white/75 p-5"><p className="font-mono text-xs uppercase text-ink/50">{item.clubName ? `${item.clubName} · ` : ''}{item.category} · {new Date(item.publishedAt).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-bold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-ink/65">{item.description}</p>{item.deadline && <p className="mt-4 text-sm font-semibold">{item.deadline}</p>}{item.to.startsWith('http') ? <a className="mt-4 inline-block font-mono text-sm underline" href={item.to} target="_blank" rel="noopener noreferrer">Details</a> : <Link className="mt-4 inline-block font-mono text-sm underline" to={item.to}>Details</Link>}</article>)}</div>
-          : <p className="rounded-2xl bg-white/75 p-5 text-sm text-ink/60">{dataLoading ? 'Loading announcements…' : 'No published announcements are in the database yet.'}</p>}</section>
+      {featured && <article className="my-8 rounded-2xl bg-brand p-7 text-white sm:p-9"><p className="font-mono text-xs uppercase tracking-widest text-white/60">Featured · {featured.category}</p><h2 className="mt-3 text-3xl font-bold">{featured.title}</h2><p className="mt-4 max-w-3xl leading-7 text-white/75">{featured.summary}</p><button className="mt-5 underline" type="button" onClick={() => setExpanded(expanded === featured.id ? null : featured.id)}>{expanded === featured.id ? 'Read less' : 'Read full story'}</button>{expanded === featured.id && <p className="mt-4 max-w-3xl whitespace-pre-wrap leading-7 text-white/80">{featured.content}</p>}</article>}
+      <div className="my-8 grid gap-3 sm:grid-cols-[1fr_240px]"><label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search articles" aria-label="Search articles" /></label><select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter articles by category"><option>All</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div>
+      {visible.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{visible.map(article => <article key={article.id} className="rounded-2xl border border-ink/10 bg-white p-6"><p className="font-mono text-xs uppercase text-ink/60">{article.category} · {fmt(article.publishedAt)}</p><h2 className="mt-3 text-xl font-bold">{article.title}</h2><p className="mt-3 text-sm leading-6 text-ink/65">{article.summary}</p>{expanded === article.id && <p className="mt-4 whitespace-pre-wrap border-l-2 border-brand pl-4 text-sm leading-6 text-ink/75">{article.content}</p>}<button type="button" className="mt-5 font-mono text-sm underline" aria-expanded={expanded === article.id} onClick={() => setExpanded(expanded === article.id ? null : article.id)}>{expanded === article.id ? 'Read less' : 'Read more'}</button></article>)}</div>
+        : <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading newsletter…' : 'No published articles match your search.'}</p>}
+      <section className="mt-12"><h2 className="mb-5 text-2xl font-bold">Announcements</h2>{announcements.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{announcements.map(item => <article key={item.id} className="rounded-2xl border border-ink/10 bg-white p-5"><p className="font-mono text-xs uppercase text-ink/60">{item.clubName ? `${item.clubName} · ` : ''}{item.category} · {fmt(item.publishedAt)}</p><h3 className="mt-2 text-lg font-bold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-ink/65">{item.description}</p>{item.deadline && <p className="mt-4 text-sm font-semibold">{item.deadline}</p>}{item.to ? (item.to.startsWith('http') ? <a className="mt-4 inline-block text-sm font-semibold text-brand underline" href={item.to} target="_blank" rel="noopener noreferrer">Details</a> : <Link className="mt-4 inline-block text-sm font-semibold text-brand underline" to={item.to}>Details</Link>) : null}</article>)}</div>
+          : <p className="rounded-2xl bg-white p-5 text-sm text-ink/60">{dataLoading ? 'Loading announcements…' : 'No announcements have been published yet.'}</p>}</section>
     </div>
   )
 }

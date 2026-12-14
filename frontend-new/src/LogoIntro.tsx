@@ -9,11 +9,11 @@ export default function LogoIntro({ onComplete }: { onComplete?: () => void }) {
     // Stage 2: emblem expands, text shines (800ms -> 2200ms)
     // Stage 3: smooth zoom out & fade transition to main page (2200ms -> 2800ms)
     const t1 = setTimeout(() => setStage('active'), 200)
-    const t2 = setTimeout(() => setStage('out'), 2300)
+    const t2 = setTimeout(() => setStage('out'), 1500)
     const t3 = setTimeout(() => {
       setStage('done')
       onComplete?.()
-    }, 2900)
+    }, 2000)
 
     return () => {
       clearTimeout(t1)
@@ -51,7 +51,7 @@ export default function LogoIntro({ onComplete }: { onComplete?: () => void }) {
                 rotate: [0, -60, -120],
               }}
               transition={{ duration: 3, ease: 'easeInOut' }}
-              className="absolute -bottom-[15%] -right-[10%] w-[50vw] h-[50vw] rounded-full bg-gradient-to-tl from-[#6f55c6]/30 to-[#025a9e]/25 blur-[110px]"
+              className="absolute -bottom-[15%] -right-[10%] w-[50vw] h-[50vw] rounded-full bg-gradient-to-tl from-[#1d567a]/30 to-[#025a9e]/25 blur-[110px]"
             />
           </div>
 
@@ -119,7 +119,7 @@ export default function LogoIntro({ onComplete }: { onComplete?: () => void }) {
 
               <img
                 src="/aicoe-logo-circle.png"
-                alt="AICOE Logo"
+                alt="AiCoE Logo"
                 className="w-full h-full object-contain relative z-10 drop-shadow-sm"
               />
             </motion.div>
@@ -136,13 +136,13 @@ export default function LogoIntro({ onComplete }: { onComplete?: () => void }) {
             >
               <div className="flex items-center justify-center gap-2">
                 <span className="h-[1px] w-8 bg-gradient-to-r from-transparent to-[#025a9e]" />
-                <span className="font-mono text-xs sm:text-sm tracking-[0.28em] font-semibold text-[#8eb5ff] uppercase">
-                  AI Center of Excellence
+                <span className="font-mono text-xs sm:text-sm tracking-[0.12em] font-semibold text-[#8eb5ff]">
+                  Ai Centre of Excellence
                 </span>
                 <span className="h-[1px] w-8 bg-gradient-to-l from-transparent to-[#4e8c25]" />
               </div>
               <p className="mt-2 text-xs text-slate-400 font-mono tracking-wider opacity-85">
-                Empowering Minds · Building AI · Shaping the Future
+                Empowering Minds · Building Ai · Shaping the Future
               </p>
             </motion.div>
           </div>

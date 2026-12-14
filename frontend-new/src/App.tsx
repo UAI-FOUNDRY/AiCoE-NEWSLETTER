@@ -1,20 +1,15 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Lenis from 'lenis'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-
+import { MotionConfig } from 'framer-motion'
 import { Routes, Route, Link, NavLink, useLocation, Navigate, Outlet, useNavigate } from 'react-router-dom'
-import { Bell, LogOut, Menu, UserRound, X } from 'lucide-react'
+import { Bell, ChevronDown, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react'
 import { useStore } from './store'
 import { portalPathForUser } from './portal-routing'
 import { Home, Login, Register } from './public'
 import ToTop from './ToTop'
 import { Guard, PortalGuard, ClubHome, EventForm, AdminHome, Review, ClubRepresentativeAssignment } from './dash'
-import GradientField from './GradientField'
-import CursorRevealProvider from './CursorReveal'
 import LogoIntro from './LogoIntro'
 import UniversityLogo from './UniversityLogo'
-gsap.registerPlugin(ScrollTrigger)
 
 const EventsPage = lazy(() => import('./CampusPages').then(module => ({ default: module.EventsPage })))
 const ClubsPage = lazy(() => import('./CampusPages').then(module => ({ default: module.ClubsPage })))
@@ -24,228 +19,222 @@ const OpportunitiesPage = lazy(() => import('./CampusPages').then(module => ({ d
 const StudentPortal = lazy(() => import('./CampusPages').then(module => ({ default: module.StudentPortal })))
 const AccountSettings = lazy(() => import('./AccountSettings').then(module => ({ default: module.AccountSettings })))
 
+const NAV = [
+  { to: '/', label: 'Home', end: true },
+  { to: '/events', label: 'Events' },
+  { to: '/clubs', label: 'Clubs' },
+  { to: '/calendar', label: 'Calendar' },
+  { to: '/opportunities', label: 'Opportunities' },
+  { to: '/newsletter', label: 'Newsletter' },
+]
+
+// Only pages that belong to a signed-in person sit behind this gate. Everything in the public feed stays open.
 function AuthGate() {
   const { user, authReady } = useStore()
   const location = useLocation()
   if (!authReady) return <p className="px-5 py-20 text-center">Checking your session…</p>
-  if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{
-          from: {
-            pathname: location.pathname,
-            search: location.search,
-            hash: location.hash,
-          },
-        }}
-      />
-    )
-  }
+  if (!user) return <Navigate to="/login" replace state={{ from: { pathname: location.pathname, search: location.search, hash: location.hash } }} />
   return <Outlet />
-}
-
-function SessionRedirector() {
-  const { sessionExpired } = useStore()
-  const location = useLocation()
-
-  if (sessionExpired && location.pathname !== '/login') return <Navigate to="/login" replace />
-  return null
 }
 
 function userRoleBadge(user: NonNullable<ReturnType<typeof useStore>['user']>): string {
   if (user.role === 'primary_admin') return 'Super Admin'
   if (user.role === 'secondary_admin') return 'Admin'
-  if (user.role === 'club_admin') {
-    return user.representativePosition === 'vice_president' ? 'Vice President' : 'President'
-  }
+  if (user.role === 'club_admin') return user.representativePosition === 'vice_president' ? 'Vice President' : 'President'
   return 'Student'
 }
 
-export default function App() {
-  const here = useLocation()
-  useEffect(() => { // words wobble when the mouse passes over them
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const busy = new WeakSet<Element>()
-    const over = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return
-      const el = (e.target as Element).closest?.('.sw-word, .hl-word, .club-intro .w, .wob') as HTMLElement | null
-      if (!el || busy.has(el)) return
-      const d = Math.random() < 0.5 ? -1 : 1; busy.add(el)
-      const a = el.animate([{ rotate: '0deg', translate: '0 0' }, { rotate: `${-6 * d}deg`, translate: '0 -5%', offset: 0.22 }, { rotate: `${4.5 * d}deg`, translate: '0 2%', offset: 0.45 },
-        { rotate: `${-2.5 * d}deg`, translate: '0 -1.5%', offset: 0.68 }, { rotate: `${1 * d}deg`, translate: '0 0', offset: 0.86 }, { rotate: '0deg', translate: '0 0' }], { duration: 800, easing: 'ease-in-out' })
-      a.onfinish = a.oncancel = () => busy.delete(el)
-    }
-    document.addEventListener('pointerover', over)
-    return () => document.removeEventListener('pointerover', over)
-  }, [])
-  useEffect(() => { // inertial smooth scrolling, optimized for responsive 60/120fps display
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const lenis = new Lenis({
-      lerp: 0.14,
-      wheelMultiplier: 1.05,
-      smoothWheel: true,
-      syncTouch: false,
-    });
-    (window as unknown as { __lenis?: Lenis }).__lenis = lenis
-    lenis.on('scroll', ScrollTrigger.update)
-    const tick = (time: number) => lenis.raf(time * 1000)
-    gsap.ticker.add(tick)
-    gsap.ticker.lagSmoothing(500, 33)
-    return () => {
-      gsap.ticker.remove(tick)
-      lenis.destroy()
-      delete (window as unknown as { __lenis?: Lenis }).__lenis
-    }
-  }, [])
-  useEffect(() => { // in-page links like /#clubs scroll to their section (also when you're already on the page)
-    if (!here.hash) return
-    const t = setTimeout(() => { const el = document.querySelector<HTMLElement>(here.hash), l = (window as unknown as { __lenis?: Lenis }).__lenis; if (el) { if (l) l.scrollTo(el, { offset: 0, duration: 1.5 }); else el.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, 80)
-    return () => clearTimeout(t)
-  }, [here.hash, here.key])
-  const { user, logout, unreadNotifications } = useStore()
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase() || '?'
+
+function AccountMenu({ onLogout }: { onLogout: () => void }) {
+  const { user } = useStore()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  if (!user) return null
+  const portal = portalPathForUser(user) ?? '/portal-unavailable'
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" className="account-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        <span className="avatar" aria-hidden>{initials(user.name)}</span>
+        <span className="hidden text-left leading-tight xl:block"><span className="block max-w-[9rem] truncate text-sm font-semibold">{user.name}</span><span className="block text-[11px] text-ink/60">{userRoleBadge(user)}</span></span>
+        <ChevronDown size={15} aria-hidden className="text-ink/60" />
+      </button>
+      {open && (
+        <div role="menu" className="account-menu">
+          <div className="border-b border-ink/10 px-3 pb-3 pt-1">
+            <p className="truncate font-semibold">{user.name}</p>
+            <p className="truncate text-xs text-ink/60">{user.email}</p>
+            <span className="mt-2 inline-block rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">{userRoleBadge(user)}</span>
+          </div>
+          <Link role="menuitem" to={portal} className="menu-item"><LayoutDashboard size={16} aria-hidden />My portal</Link>
+          <Link role="menuitem" to="/account" className="menu-item"><Settings size={16} aria-hidden />Account settings</Link>
+          <button role="menuitem" type="button" className="menu-item text-red-700 hover:!bg-red-50" onClick={onLogout}><LogOut size={16} aria-hidden />Log out</button>
+        </div>
+      )}
+    </div>)
+}
+
+function Footer() {
+  const { user } = useStore()
+  return (
+    <footer className="site-footer">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+        <div>
+          <div className="flex items-center gap-3">
+            <UniversityLogo className="h-9 w-auto min-w-0 max-w-[170px]" />
+            <img src="/aicoe-logo-circle.png" alt="" className="h-10 w-10 shrink-0 rounded-full" />
+          </div>
+          <p className="mt-4 max-w-sm text-sm text-ink/65">AiCoE Campus Connect brings together events, clubs, announcements and opportunities from the Ai Centre of Excellence at Universal Ai University.</p>
+        </div>
+        <nav aria-label="Explore">
+          <p className="footer-head">Explore</p>
+          <ul className="footer-links">{NAV.slice(1).map(n => <li key={n.to}><Link to={n.to}>{n.label}</Link></li>)}</ul>
+        </nav>
+        <nav aria-label="Accounts">
+          <p className="footer-head">Accounts</p>
+          <ul className="footer-links">
+            {user ? <><li><Link to={portalPathForUser(user) ?? '/portal-unavailable'}>My portal</Link></li><li><Link to="/account">Account settings</Link></li></>
+              : <>
+                <li><Link to="/register">Student sign up</Link></li>
+                <li><Link to="/login">Student log in</Link></li>
+                <li><Link to="/login?role=club">Club representative log in</Link></li>
+                <li><Link to="/login?role=admin">Admin log in</Link></li>
+              </>}
+          </ul>
+        </nav>
+      </div>
+      <div className="border-t border-ink/10">
+        <p className="mx-auto max-w-6xl px-5 py-5 text-xs text-ink/60">© {new Date().getFullYear()} Ai Centre of Excellence, Universal Ai University</p>
+      </div>
+    </footer>)
+}
+
+export default function App() {
+  const { pathname, hash, key } = useLocation()
+  const { user, logout, unreadNotifications } = useStore()
   const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const cls = ({ isActive }: { isActive: boolean }) => `pill-link ${isActive ? 'is-active' : ''}`
+  // The logo intro plays once per browser session, and never for people who prefer reduced motion.
+  const [showIntro] = useState(() => {
+    try {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem('aicoe_intro_seen')) return false
+      sessionStorage.setItem('aicoe_intro_seen', '1')
+    } catch { /* storage unavailable: just play it */ }
+    return true
+  })
+
+  useEffect(() => { // inertial smooth scrolling
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const lenis = new Lenis({ lerp: 0.14, wheelMultiplier: 1.05, smoothWheel: true, syncTouch: false });
+    (window as unknown as { __lenis?: Lenis }).__lenis = lenis
+    let raf = requestAnimationFrame(function tick(t) { lenis.raf(t); raf = requestAnimationFrame(tick) })
+    return () => { cancelAnimationFrame(raf); lenis.destroy(); delete (window as unknown as { __lenis?: Lenis }).__lenis }
+  }, [])
+  useEffect(() => { // new page: start at the top, or at the #section the link points to
+    const t = setTimeout(() => {
+      const l = (window as unknown as { __lenis?: Lenis }).__lenis
+      const el = hash ? document.querySelector<HTMLElement>(hash) : null
+      if (el) { if (l) l.scrollTo(el, { offset: -100 }); else el.scrollIntoView({ block: 'start' }) }
+      else if (l) l.scrollTo(0, { immediate: true }); else window.scrollTo(0, 0)
+    }, 60)
+    return () => clearTimeout(t)
+  }, [pathname, hash, key])
   useEffect(() => setMobileMenuOpen(false), [pathname])
   useEffect(() => {
     if (!mobileMenuOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false)
-    }
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobileMenuOpen(false) }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [mobileMenuOpen])
   useEffect(() => {
-    let last = scrollY, raf = 0
-    const root = document.documentElement
-    const update = () => {
-      raf = 0; const y = scrollY
-      if (Math.abs(y - last) > 4) { root.dataset.dir = y > last ? 'down' : 'up'; last = y }
-      root.style.setProperty('--sy', String(Math.round(y))); setScrolled(y > 16)
-    }
-    update()
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update) }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf) }
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll(); window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // Scroll-scrubbed motion, now driven by GSAP ScrollTrigger instead of a hand-rolled spring loop: each item's
-    // progress (0 to 1) is scrubbed to its position in the viewport and eased with a slight overshoot, so it glides
-    // in - and reverses cleanly - as you scroll. The CSS itself is untouched: it still just reads --p off each
-    // element (and derives per-word/per-card stagger from --i/--col via calc()), ScrollTrigger just drives that value.
-    const ctx = gsap.context(() => {
-      const items = gsap.utils.toArray<HTMLElement>('#main [data-scrub], #main .ecard, #main .club-card, #main .stat-col')
-      items.forEach((el, i) => {
-        const sib = el.parentElement ? Array.from(el.parentElement.children).indexOf(el) : i
-        el.style.setProperty('--col', String(sib % 4))
-        el.style.setProperty('--dx', (sib % 2 ? 32 : -32) + 'px')
-        el.style.setProperty('--rot', (sib % 2 ? 2 : -2) + 'deg')
-        const range = Number(el.dataset.range ?? 0.38)
-        gsap.fromTo(el, { '--p': 0 }, {
-          '--p': 1,
-          ease: 'power2.out',
-          overwrite: 'auto',
-          scrollTrigger: { trigger: el, start: 'top 96%', end: `top ${(0.96 - range) * 100}%`, scrub: 0.3 },
-        })
-      })
-      ScrollTrigger.refresh()
-    }, '#main')
-    return () => ctx.revert()
-  }, [pathname])
+  const doLogout = () => { setMobileMenuOpen(false); navigate('/', { replace: true }); setTimeout(logout, 0) }
+  const cls = ({ isActive }: { isActive: boolean }) => `pill-link ${isActive ? 'is-active' : ''}`
+  const portal = user ? portalPathForUser(user) ?? '/portal-unavailable' : null
+  const bell = user?.role === 'guest' && (
+    <Link to="/student#notifications" className="icon-button" aria-label={`Notifications (${unreadNotifications} unread)`}>
+      <Bell size={18} aria-hidden />
+      {unreadNotifications > 0 && <span className="nav-bell-badge">{unreadNotifications}</span>}
+    </Link>)
 
-  return (<GradientField className="page-bg"><CursorRevealProvider>
-    <SessionRedirector />
-    <LogoIntro />
-    <a href="#main" className="sr-only focus:not-sr-only">Skip to content</a>
+  return (<MotionConfig reducedMotion="user"><div className="page-bg">
+    {showIntro && <LogoIntro />}
+    <a href="#main" className="skip-link">Skip to content</a>
     <header className={`pill-nav ${scrolled ? 'is-scrolled' : ''}`}>
-      <Link to="/" className="pill-logo" aria-label="Universal AI University and AICOE Campus Connect home">
+      <Link to="/" className="pill-logo" aria-label="AiCoE Campus Connect home">
         <UniversityLogo className="university-nav-logo" />
         <span className="brand-divider" aria-hidden="true" />
         <img src="/aicoe-logo-circle.png" alt="" className="aicoe-nav-mark" />
-        <span className="aicoe-nav-name"><strong>AICOE</strong><small>Campus Connect</small></span>
+        <span className="aicoe-nav-name"><strong>AiCoE</strong><small>Campus Connect</small></span>
       </Link>
       <nav aria-label="Main navigation" className="desktop-nav">
-        <NavLink to="/" end className={cls}>Home</NavLink>
-        <NavLink to="/events" className={cls}>Events</NavLink>
-        <NavLink to="/clubs" className={cls}>Clubs</NavLink>
-        <NavLink to="/calendar" className={cls}>Calendar</NavLink>
-        <NavLink to="/opportunities" className={cls}>Opportunities</NavLink>
-        <NavLink to="/newsletter" className={cls}>Newsletter</NavLink>
+        {NAV.map(n => <NavLink key={n.to} to={n.to} end={n.end} className={cls}>{n.label}</NavLink>)}
       </nav>
       <div className="desktop-actions">
         {user ? <>
-          <div className="nav-user-chip" title={`${user.name} (${user.email})`}>
-            <span className="nav-user-name">{user.name}</span>
-            <span className="nav-user-role">{userRoleBadge(user)}</span>
-          </div>
-          <NavLink to={portalPathForUser(user) ?? '/portal-unavailable'} className={({ isActive }) => `pill-cta ${isActive ? 'is-active' : ''}`}>My Portal</NavLink>
-          {user.role === 'guest' && (
-            <Link to="/student#notifications" className="portal-link nav-bell" aria-label={`Notifications (${unreadNotifications} unread)`}>
-              <Bell size={15} aria-hidden />
-              {unreadNotifications > 0 && <span className="nav-bell-badge">{unreadNotifications}</span>}
-            </Link>
-          )}
-          <NavLink to="/account" className={({ isActive }) => `portal-link ${isActive ? 'is-active' : ''}`}><UserRound size={15} aria-hidden />Account</NavLink>
-          <button type="button" className="logout-button" onClick={() => { logout(); navigate('/login', { replace: true }) }}><LogOut size={15} aria-hidden />Log out</button>
-        </> : <Link className="pill-cta" to="/login">Log in</Link>}
+          {bell}
+          <NavLink to={portal!} className="pill-cta">My portal</NavLink>
+          <AccountMenu onLogout={doLogout} />
+        </> : <>
+          <Link className="nav-ghost" to="/login">Log in</Link>
+          <Link className="pill-cta" to="/register">Sign up</Link>
+        </>}
       </div>
-      <button
-        type="button"
-        className="mobile-menu-toggle"
-        aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-        aria-expanded={mobileMenuOpen}
-        aria-controls="mobile-navigation-panel"
-        onClick={() => setMobileMenuOpen(open => !open)}
-      >
-        {mobileMenuOpen ? <X size={21} aria-hidden /> : <Menu size={21} aria-hidden />}
-      </button>
+      <div className="mobile-actions">
+        {bell}
+        <button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => setMobileMenuOpen(open => !open)}>
+          {mobileMenuOpen ? <X size={21} aria-hidden /> : <Menu size={21} aria-hidden />}
+        </button>
+      </div>
       <div id="mobile-navigation-panel" className="mobile-nav-panel" hidden={!mobileMenuOpen}>
         <nav aria-label="Mobile navigation" className="mobile-nav-links">
-          <NavLink to="/" end className={cls}>Home</NavLink>
-          <NavLink to="/events" className={cls}>Events</NavLink>
-          <NavLink to="/clubs" className={cls}>Clubs</NavLink>
-          <NavLink to="/calendar" className={cls}>Calendar</NavLink>
-          <NavLink to="/opportunities" className={cls}>Opportunities</NavLink>
-          <NavLink to="/newsletter" className={cls}>Newsletter</NavLink>
+          {NAV.map(n => <NavLink key={n.to} to={n.to} end={n.end} className={cls}>{n.label}</NavLink>)}
         </nav>
         <div className="mobile-nav-actions">
           {user ? <>
-            <div className="nav-user-chip nav-user-chip--mobile" title={`${user.name} (${user.email})`}>
-              <span className="nav-user-name">{user.name}</span>
-              <span className="nav-user-role">{userRoleBadge(user)}</span>
+            <div className="flex w-full items-center gap-3 px-1 pb-1">
+              <span className="avatar" aria-hidden>{initials(user.name)}</span>
+              <span className="min-w-0 leading-tight"><span className="block truncate font-semibold">{user.name}</span><span className="block text-xs text-ink/60">{userRoleBadge(user)}</span></span>
             </div>
-            <NavLink to={portalPathForUser(user) ?? '/portal-unavailable'} className={({ isActive }) => `pill-cta ${isActive ? 'is-active' : ''}`}>My Portal</NavLink>
-            {user.role === 'guest' && (
-              <Link to="/student#notifications" className="portal-link nav-bell" aria-label={`Notifications (${unreadNotifications} unread)`}>
-                <Bell size={15} aria-hidden />
-                {unreadNotifications > 0 && <span className="nav-bell-badge">{unreadNotifications}</span>}
-              </Link>
-            )}
-            <NavLink to="/account" className={({ isActive }) => `portal-link ${isActive ? 'is-active' : ''}`}><UserRound size={15} aria-hidden />Account</NavLink>
-            <button type="button" className="logout-button" onClick={() => { setMobileMenuOpen(false); logout(); navigate('/login', { replace: true }) }}><LogOut size={15} aria-hidden />Log out</button>
-          </> : <Link className="pill-cta" to="/login">Log in</Link>}
+            <Link to={portal!} className="pill-cta flex-1">My portal</Link>
+            <Link to="/account" className="nav-ghost flex-1">Account</Link>
+            <button type="button" className="nav-ghost w-full text-red-700" onClick={doLogout}><LogOut size={16} aria-hidden />Log out</button>
+          </> : <>
+            <Link className="nav-ghost flex-1" to="/login">Log in</Link>
+            <Link className="pill-cta flex-1" to="/register">Sign up</Link>
+          </>}
         </div>
       </div>
     </header>
-    <main id="main"><Suspense fallback={<p className="px-5 py-20 text-center">Loading page…</p>}><Routes>
+    <main id="main"><Suspense fallback={<p className="px-5 py-20 text-center text-ink/60">Loading…</p>}><Routes>
+      {/* Public: anyone can browse the feed and campus pages */}
+      <Route path="/" element={<Home />} />
+      <Route path="/home" element={<Navigate to="/" replace />} />
+      <Route path="/events" element={<EventsPage />} />
+      <Route path="/clubs" element={<ClubsPage />} />
+      <Route path="/calendar" element={<CalendarPage />} />
+      <Route path="/opportunities" element={<OpportunitiesPage />} />
+      <Route path="/newsletter" element={<NewsletterPage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      {/* Signed-in only */}
       <Route element={<AuthGate />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/events" element={<EventsPage />} />
-        <Route path="/clubs" element={<ClubsPage />} />
-        <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/opportunities" element={<OpportunitiesPage />} />
-        <Route path="/newsletter" element={<NewsletterPage />} />
         <Route path="/account" element={<AccountSettings />} />
-        <Route path="/home" element={<Navigate to="/" replace />} />
-        <Route path="/portal-unavailable" element={<div className="mx-auto max-w-2xl px-5 py-20"><h1 className="text-3xl font-bold">Portal unavailable</h1><p className="mt-3 text-ink/70">Your account does not have a supported portal assignment. Contact the campus administrator. No role or representative assignment has been changed.</p></div>} />
+        <Route path="/portal-unavailable" element={<div className="mx-auto max-w-2xl px-5 py-20"><h1 className="text-3xl font-bold">Portal unavailable</h1><p className="mt-3 text-ink/70">Your account does not have a portal assigned yet. Contact the AiCoE office. Nothing about your account has been changed.</p></div>} />
         <Route element={<PortalGuard role="guest" />}><Route path="/student" element={<StudentPortal />} /></Route>
         <Route element={<PortalGuard role="club_admin" position="president" />}><Route element={<Guard club position="president" />}><Route path="/president" element={<ClubHome />} /><Route path="/president/new" element={<EventForm />} /><Route path="/president/edit/:id" element={<EventForm />} /></Route></Route>
         <Route element={<PortalGuard role="club_admin" position="vice_president" />}><Route element={<Guard club position="vice_president" />}><Route path="/vice-president" element={<ClubHome />} /><Route path="/vice-president/new" element={<EventForm />} /><Route path="/vice-president/edit/:id" element={<EventForm />} /></Route></Route>
@@ -254,10 +243,10 @@ export default function App() {
         <Route element={<Guard club />}><Route path="/club" element={<ClubHome />} /><Route path="/club/new" element={<EventForm />} /><Route path="/club/edit/:id" element={<EventForm />} /></Route>
         <Route element={<Guard club={false} />}><Route path="/admin" element={<AdminHome />} /><Route path="/admin/review/:id" element={<Review />} /></Route>
         <Route element={<Guard club={false} primaryOnly />}><Route path="/admin/club-representatives" element={<ClubRepresentativeAssignment />} /></Route>
-        <Route path="*" element={<p className="px-5 py-20 text-center">Page not found.</p>} />
       </Route>
+      <Route path="*" element={<div className="mx-auto max-w-2xl px-5 py-24 text-center"><h1 className="text-3xl font-bold">Page not found</h1><p className="mt-3 text-ink/65">The page you are looking for does not exist.</p><Link to="/" className="mt-6 inline-block font-semibold text-brand hover:underline">Back to the campus feed</Link></div>} />
     </Routes></Suspense></main>
     <ToTop />
-    <footer className="site-footer border-t border-ink/10 px-5 py-8 text-center font-mono text-xs text-ink/60">AICOE Campus Connect · events, clubs, and campus news</footer>
-  </CursorRevealProvider></GradientField>)
+    <Footer />
+  </div></MotionConfig>)
 }

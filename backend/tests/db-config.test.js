@@ -86,3 +86,17 @@ test("loads CA certificate when present and always enforces rejectUnauthorized: 
     fs.unlinkSync(tmpCert);
   }
 });
+
+test("defaults the CA certificate to backend/certs and resolves relative DB_SSL_CA_PATH from the backend folder", () => {
+  const certDir = path.join(__dirname, "..", "certs");
+  const relCert = path.join("certs", "test-relative-ca.crt");
+  const absCert = path.join(__dirname, "..", relCert);
+  fs.mkdirSync(certDir, { recursive: true });
+  fs.writeFileSync(absCert, "-----BEGIN CERTIFICATE-----\nREL\n-----END CERTIFICATE-----\n", "utf8");
+  try {
+    const ssl = buildSslConfig({ DB_SSL_CA_PATH: relCert });
+    assert.match(ssl.ca, /REL/);
+  } finally {
+    fs.rmSync(absCert, { force: true });
+  }
+});

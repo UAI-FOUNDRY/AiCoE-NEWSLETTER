@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
+  ImageOff,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react'
 import { useStore, Draft } from './store'
 import { CATEGORIES, Ev, Role, Status } from './mock'
-import { Badge, LABEL, btn, ghost, input, clubName, fmt } from './ui'
+import { Badge, LABEL, btn, ghost, input, clubName, fmt, fmtDateTime } from './ui'
 import { assignClubRepresentatives, getAdminFeedback, getAdminStats, getClubMemberships, getClubRepresentativeOptions, getEventRegistrations, publishAnnouncement, reviewClubMembership, reviewFeedback } from './api'
 import type { AdminStats, ClubMembershipHistoryItem, ClubMembershipRecord, ClubRepresentativeOptions, EventRegistration, StudentFeedbackItem } from './api'
 import { portalPathForUser } from './portal-routing'
@@ -66,23 +67,23 @@ export function Guard({ club, primaryOnly = false, position }: { club: boolean; 
       : 'Secondary Admin'
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-7 px-5 py-10 md:grid-cols-[248px_1fr]">
-      <aside className="h-fit rounded-2xl border border-ink/10 bg-white p-5 shadow-sm">
-        <div className="border-b border-ink/10 pb-4">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-ink/50">Signed in</p>
+    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-5 px-5 py-6 md:grid-cols-[248px_minmax(0,1fr)] md:gap-7 md:py-10">
+      <aside className="h-fit min-w-0 rounded-2xl border border-ink/10 bg-white p-2 shadow-sm md:sticky md:top-28 md:p-5">
+        <div className="hidden border-b border-ink/10 pb-4 md:block">
+          <p className="font-mono text-[11px] uppercase tracking-widest text-ink/60">Signed in</p>
           <p className="mt-1 text-base font-bold text-ink">{user.name}</p>
-          <p className="mt-0.5 text-xs font-medium text-violet">{roleSubtitle}</p>
-          <p className="mt-1 truncate font-mono text-[11px] text-ink/55">{user.email}</p>
+          <p className="mt-0.5 text-xs font-medium text-brand">{roleSubtitle}</p>
+          <p className="mt-1 truncate font-mono text-[11px] text-ink/60">{user.email}</p>
         </div>
-        <nav aria-label="Portal navigation" className="mt-4 space-y-1">
+        <nav aria-label="Portal navigation" className="flex gap-1 overflow-x-auto md:mt-4 md:block md:space-y-1">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               end
               to={to}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  isActive ? 'bg-ink text-white shadow-sm' : 'text-ink/75 hover:bg-slate-100 hover:text-ink'
+                `flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  isActive ? 'bg-brand text-white shadow-sm' : 'text-ink/75 hover:bg-slate-100 hover:text-ink'
                 }`
               }
             >
@@ -93,8 +94,8 @@ export function Guard({ club, primaryOnly = false, position }: { club: boolean; 
         </nav>
         <button
           type="button"
-          onClick={() => { logout(); navigate('/login', { replace: true }) }}
-          className="mt-4 flex w-full items-center gap-2.5 rounded-xl border border-ink/10 px-3.5 py-2.5 text-sm font-medium text-ink/70 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+          onClick={() => { navigate('/', { replace: true }); setTimeout(logout, 0) }}
+          className="mt-4 hidden w-full md:flex items-center gap-2.5 rounded-xl border border-ink/10 px-3.5 py-2.5 text-sm font-medium text-ink/70 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
         >
           <LogOut size={16} aria-hidden />
           <span>Log out</span>
@@ -108,18 +109,11 @@ export function Guard({ club, primaryOnly = false, position }: { club: boolean; 
 }
 
 function StatCard({ label, value, tone = 'default' }: { label: string; value: number | string; tone?: 'default' | 'amber' | 'emerald' | 'red' }) {
-  const accent =
-    tone === 'amber'
-      ? 'border-amber-200/80 bg-amber-50/70'
-      : tone === 'emerald'
-        ? 'border-emerald-200/80 bg-emerald-50/70'
-        : tone === 'red'
-          ? 'border-red-200/80 bg-red-50/70'
-          : 'border-ink/10 bg-white'
+  const dot = { amber: 'bg-amber-400', emerald: 'bg-emerald-500', red: 'bg-red-500', default: 'bg-brand/35' }[tone]
   return (
-    <div className={`rounded-2xl border p-4 shadow-sm ${accent}`}>
-      <p className="text-3xl font-bold tracking-tight text-ink">{value}</p>
-      <p className="mt-1 font-mono text-xs uppercase tracking-wider text-ink/60">{label}</p>
+    <div className="rounded-2xl border border-ink/10 bg-white p-4 shadow-sm">
+      <p className="flex items-center gap-2 text-xs font-medium text-ink/65"><span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden />{label}</p>
+      <p className="mt-2 text-3xl font-bold tracking-tight text-ink">{value}</p>
     </div>
   )
 }
@@ -167,7 +161,7 @@ function EventRegistrationPanel({ eventId }: { eventId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-bold">Registered students <span className="font-mono text-sm font-normal text-ink/60">({loading ? '…' : registrations.length})</span></h3>
-          <p className="mt-1 text-xs text-ink/55">Registration records loaded from PostgreSQL.</p>
+          <p className="mt-1 text-xs text-ink/60">Students who registered for this event.</p>
         </div>
         <button type="button" className={ghost} disabled={loading || !!error} onClick={exportCsv}>
           <Download size={15} className="mr-1.5" aria-hidden />Export CSV
@@ -178,12 +172,12 @@ function EventRegistrationPanel({ eventId }: { eventId: string }) {
           : registrations.length === 0 ? <p className="mt-3 text-sm text-ink/60">No students have registered for this event.</p>
             : <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm">
-                <thead><tr className="border-b border-ink/10 font-mono text-xs uppercase text-ink/55"><th className="py-2 pr-4">Student</th><th className="py-2 pr-4">Email</th><th className="py-2">Registered</th></tr></thead>
+                <thead><tr className="border-b border-ink/10 font-mono text-xs uppercase text-ink/60"><th className="py-2 pr-4">Student</th><th className="py-2 pr-4">Email</th><th className="py-2">Registered</th></tr></thead>
                 <tbody className="divide-y divide-ink/10">{registrations.map(registration => (
                   <tr key={registration.registrationId}>
                     <td className="py-2.5 pr-4">{registration.studentName}</td>
                     <td className="py-2.5 pr-4">{registration.studentEmail}</td>
-                    <td className="py-2.5">{new Date(registration.registeredAt).toLocaleString()}</td>
+                    <td className="py-2.5">{fmtDateTime(registration.registeredAt)}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -209,13 +203,9 @@ export function ClubHome() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
         <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-ink/55">Club Representative Portal</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand">Club dashboard</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight">{clubName(user!.club!)}</h1>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium text-ink/75">
-            <span className="rounded-full bg-slate-100 px-3 py-1">Name: <strong>{user!.name}</strong></span>
-            <span className="rounded-full bg-slate-100 px-3 py-1">Club: <strong>{clubName(user!.club!)}</strong></span>
-            <span className="rounded-full bg-violet/10 px-3 py-1 text-violet">Position: <strong>{positionTitle}</strong></span>
-          </div>
+          <p className="mt-1.5 text-sm text-ink/70">Welcome back, {user!.name.split(' ')[0]}. You are signed in as <strong className="font-semibold text-ink">{positionTitle}</strong>. Submit events and track their review here.</p>
         </div>
         <Link className={btn} to={`${portal}/new`}>
           <PlusCircle size={16} className="mr-2" aria-hidden />
@@ -235,12 +225,12 @@ export function ClubHome() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="Submitted events" value={mine.length} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <StatCard label="Submitted" value={mine.length} />
         <StatCard label="Pending" value={count('pending')} tone="amber" />
         <StatCard label="Published" value={count('published')} tone="emerald" />
         <StatCard label="Rejected" value={count('rejected')} tone="red" />
-        <StatCard label="Changes requested" value={count('changes_requested')} />
+        <StatCard label="Changes requested" value={count('changes_requested')} tone="amber" />
         <StatCard label="Unpublished" value={count('unpublished')} />
       </div>
 
@@ -259,7 +249,7 @@ export function ClubHome() {
                 aria-selected={filter === tab}
                 onClick={() => setFilter(tab)}
                 className={`rounded-full px-3 py-1.5 font-mono text-xs transition ${
-                  filter === tab ? 'bg-ink text-white' : 'bg-slate-100 text-ink/70 hover:bg-slate-200'
+                  filter === tab ? 'bg-brand text-white' : 'bg-slate-100 text-ink/70 hover:bg-slate-200'
                 }`}
               >
                 {tab === 'all' ? `All (${mine.length})` : `${LABEL[tab]} (${count(tab)})`}
@@ -288,7 +278,7 @@ export function ClubHome() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge s={e.status} />
-                          <span className="font-mono text-xs text-ink/55">{e.category}</span>
+                          <span className="font-mono text-xs text-ink/60">{e.category}</span>
                         </div>
                         <h3 className="mt-2 text-lg font-bold text-ink">{e.title}</h3>
                         <p className="mt-1 font-mono text-xs text-ink/60">
@@ -305,14 +295,14 @@ export function ClubHome() {
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : e.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 px-3.5 py-1.5 font-mono text-xs text-ink hover:bg-white"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink/20 px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-white"
                       >
                         <Eye size={14} aria-hidden />
                         {isExpanded ? 'Hide details' : 'View details'}
                       </button>
                       {(e.status === 'draft' || e.status === 'changes_requested' || e.status === 'rejected') && (
                         <Link
-                          className="inline-flex items-center rounded-full bg-ink px-3.5 py-1.5 font-mono text-xs text-white hover:bg-violet"
+                          className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
                           to={`${portal}/edit/${e.id}`}
                         >
                           Edit &amp; resubmit
@@ -334,7 +324,7 @@ export function ClubHome() {
                     <div className="mt-4 space-y-3 border-t border-ink/10 pt-4 text-sm">
                       {e.posterUrl && (
                         <div>
-                          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/55">Uploaded poster</p>
+                          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/60">Uploaded poster</p>
                           <AuthPoster
                             posterUrl={e.posterUrl}
                             alt={`${e.title} full poster`}
@@ -344,7 +334,7 @@ export function ClubHome() {
                       )}
                       {e.history.length > 0 && (
                         <div>
-                          <p className="mb-1.5 font-mono text-xs uppercase tracking-wider text-ink/55">Review history</p>
+                          <p className="mb-1.5 font-mono text-xs uppercase tracking-wider text-ink/60">Review history</p>
                           <ul className="space-y-1 text-xs text-ink/70">
                             {e.history.map((h, i) => (
                               <li key={i}>
@@ -394,17 +384,24 @@ function EventField({
 }) {
   return (
     <div>
-      <label className="mb-1 block font-mono text-sm" htmlFor={k}>{label}</label>
+      <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor={k}>{label}</label>
       <input id={k} type={type} className={input} value={value} onChange={onChange} aria-invalid={!!error} />
       {error && <p role="alert" className="mt-1 font-mono text-xs text-red-700">{error}</p>}
     </div>
   )
 }
 
+// Vercel caps request bodies at 4.5 MB; a 3 MB image is about 4 MB once encoded for upload.
+const MAX_POSTER_MB = 3
+
 export function EventForm() {
-  const { id } = useParams(), { events, user, save } = useStore(), nav = useNavigate(), old = events.find(e => e.id === id && e.club === user?.club)
+  const { id } = useParams(), { events, user, save, dataLoading } = useStore(), nav = useNavigate(), old = events.find(e => e.id === id && e.club === user?.club)
   const portal = portalPathForUser(user)
-  const [f, setF] = useState<Draft>({ title: old?.title ?? '', short: old?.short ?? '', category: old?.category ?? CATEGORIES[0], date: old?.date ?? '', time: old?.time ?? '', expectedParticipants: old?.expectedParticipants ?? null, venue: old?.venue ?? '', regUrl: old?.regUrl ?? '', img: old?.img ?? '', video: old?.video ?? '', isHistorical: old ? (!old.date || old.date < new Date().toISOString().slice(0, 10)) : false })
+  const fromEvent = (o?: Ev): Draft => ({ title: o?.title ?? '', short: o?.short ?? '', category: o?.category ?? CATEGORIES[0], date: o?.date ?? '', time: o?.time ?? '', expectedParticipants: o?.expectedParticipants ?? null, venue: o?.venue ?? '', regUrl: o?.regUrl ?? '', img: o?.img ?? '', video: o?.video ?? '', isHistorical: o ? (!o.date || o.date < new Date().toISOString().slice(0, 10)) : false })
+  const [f, setF] = useState<Draft>(() => fromEvent(old))
+  const [loadedId, setLoadedId] = useState(old?.id)
+  // When the page is opened directly (e.g. after a refresh), events arrive after the first render: fill the form once they do.
+  if (old && loadedId !== old.id) { setLoadedId(old.id); setF(fromEvent(old)) }
   const [poster, setPoster] = useState<{ data: string; mimeType: string; name?: string } | undefined>()
   const [err, setErr] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
@@ -414,8 +411,8 @@ export function EventForm() {
   const selectPoster = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setErr(current => ({ ...current, poster: 'Choose a PNG, JPG, or JPEG poster no larger than 5 MB.' }))
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > MAX_POSTER_MB * 1024 * 1024) {
+      setErr(current => ({ ...current, poster: `Choose a PNG, JPG, or JPEG poster no larger than ${MAX_POSTER_MB} MB.` }))
       event.target.value = ''
       return
     }
@@ -429,6 +426,7 @@ export function EventForm() {
     reader.readAsDataURL(file)
   }
 
+  if (id && !old && dataLoading) return <p className="rounded-2xl border border-ink/10 bg-white p-6 text-sm text-ink/60">Loading event…</p>
   if (id && !old) return <p>Event not found in your assigned club. <Link className="underline" to={portal ?? '/portal-unavailable'}>Return to your submissions</Link></p>
   if (old && !['draft', 'changes_requested', 'rejected'].includes(old.status)) return <p>This event is no longer editable. <Link className="underline" to={portal ?? '/portal-unavailable'}>Return to your submissions</Link></p>
 
@@ -443,7 +441,7 @@ export function EventForm() {
     if (!f.isHistorical && f.date && f.date < today) x.date = 'Choose historical event mode for a past date'
     if (!f.isHistorical && !f.time) x.time = 'Choose an event time for an upcoming event'
     if (send && (f.expectedParticipants == null || !Number.isInteger(f.expectedParticipants) || f.expectedParticipants < 0 || f.expectedParticipants > 100000)) x.expectedParticipants = 'Enter a whole number from 0 to 100,000'
-    if (send && !poster && !old?.posterUrl) x.poster = 'Add a PNG, JPG, or JPEG event poster (max 5 MB)'
+    if (send && !poster && !old?.posterUrl) x.poster = `Add a PNG, JPG, or JPEG event poster (max ${MAX_POSTER_MB} MB)`
     if (f.regUrl && !/^https?:\/\//i.test(f.regUrl)) x.regUrl = 'Link must start with http:// or https://'
     if (f.img && !/^https?:\/\//i.test(f.img)) x.img = 'Image link must start with http:// or https://'
     if (f.video && !/^https?:\/\//i.test(f.video)) x.video = 'Video link must start with http:// or https://'
@@ -470,12 +468,13 @@ export function EventForm() {
   const submitEvent = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void submit(true) }
 
   return (
-    <form className="max-w-2xl space-y-5 rounded-2xl border border-ink/10 bg-white p-6 shadow-sm" onSubmit={submitEvent} noValidate>
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <form className="space-y-5 rounded-2xl border border-ink/10 bg-white p-6 shadow-sm sm:p-8" onSubmit={submitEvent} noValidate>
       <div>
-        <p className="font-mono text-xs uppercase tracking-widest text-ink/55">{clubName(user!.club!)}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand">{clubName(user!.club!)}</p>
         <h1 className="mt-1 text-2xl font-bold">{old ? 'Edit event submission' : 'Submit event for approval'}</h1>
         <p className="mt-1 text-sm text-ink/65">
-          Provide full event details and upload a PNG, JPG, or JPEG poster (up to 5 MB). Every submission goes to the COE Super Admin for review.
+          Fill in the details below. Every submission is reviewed by the COE Super Admin before it appears on the site.
         </p>
       </div>
 
@@ -485,10 +484,11 @@ export function EventForm() {
         </div>
       )}
 
+      <h2 className="form-section">Basics</h2>
       <EventField k="title" label="Event title" value={f.title} error={err.title} onChange={set('title')} />
 
       <div>
-        <label className="mb-1 block font-mono text-sm" htmlFor="short">Full event description</label>
+        <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="short">Full event description</label>
         <textarea
           id="short"
           rows={4}
@@ -503,18 +503,19 @@ export function EventForm() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block font-mono text-sm" htmlFor="cat">Category</label>
+          <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="cat">Category</label>
           <select id="cat" className={input} value={f.category} onChange={set('category')}>
             {CATEGORIES.map(c => <option key={c}>{c}</option>)}
           </select>
         </div>
         <div>
-          <label className="mb-1 block font-mono text-sm" htmlFor="participants">Expected participants</label>
+          <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="participants">Expected participants</label>
           <input id="participants" type="number" min="0" max="100000" className={input} value={f.expectedParticipants ?? ''} onChange={set('expectedParticipants')} />
           {err.expectedParticipants && <p role="alert" className="mt-1 font-mono text-xs text-red-700">{err.expectedParticipants}</p>}
         </div>
       </div>
 
+      <h2 className="form-section">Date and venue</h2>
       <label className="flex items-center gap-2 text-sm text-ink/80">
         <input
           type="checkbox"
@@ -531,9 +532,10 @@ export function EventForm() {
 
       <EventField k="venue" label="Venue" value={f.venue} error={err.venue} onChange={set('venue')} />
 
+      <h2 className="form-section">Poster and links</h2>
       <div>
-        <label className="mb-1 block font-mono text-sm" htmlFor="poster">Event poster (PNG, JPG, JPEG · max 5 MB)</label>
-        <input id="poster" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" className={input} onChange={selectPoster} />
+        <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="poster">Event poster (PNG, JPG, JPEG · max {MAX_POSTER_MB} MB)</label>
+        <input id="poster" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" className={`${input} cursor-pointer file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand/10 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand hover:file:bg-brand/15`} onChange={selectPoster} />
         {err.poster && <p role="alert" className="mt-1 font-mono text-xs text-red-700">{err.poster}</p>}
         {poster && (
           <div className="mt-3">
@@ -555,14 +557,34 @@ export function EventForm() {
       </div>
       <EventField k="video" label="Event video URL (optional)" value={f.video ?? ''} error={err.video} onChange={set('video')} />
 
-      <p className="font-mono text-xs text-ink/60">Club: {clubName(user!.club!)} (locked to your representative account)</p>
+      <p className="border-t border-ink/10 pt-4 text-xs text-ink/60">This event will be published under <strong>{clubName(user!.club!)}</strong>, the club linked to your account.</p>
       {err.form && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err.form}</p>}
 
       <div className="flex flex-wrap gap-3">
         <button className={btn} disabled={saving}>{saving ? 'Submitting…' : 'Submit for approval'}</button>
         <button type="button" className={ghost} disabled={saving} onClick={() => void submit(false)}>Save draft</button>
+        <Link className="inline-flex items-center px-2 text-sm font-semibold text-ink/65 hover:text-brand" to={portal ?? '/portal-unavailable'}>Cancel</Link>
       </div>
     </form>
+    <aside className="space-y-4 xl:sticky xl:top-28">
+      <section className="rounded-2xl border border-ink/10 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold">Before you submit</h2>
+        <ul className="mt-3 space-y-2.5 text-sm text-ink/75">
+          {['A clear title and a full description: agenda, speakers and who it is for', 'Date, start time and venue', 'Expected participants. Registrations close when this number is reached', `A poster as PNG or JPG, up to ${MAX_POSTER_MB} MB`].map(t =>
+            <li key={t} className="flex gap-2.5"><CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0 text-emerald-600" />{t}</li>)}
+        </ul>
+      </section>
+      <section className="rounded-2xl border border-ink/10 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold">What happens next</h2>
+        <ol className="mt-3 space-y-2 text-sm text-ink/75">
+          <li><strong className="text-ink">1.</strong> The COE Super Admin reviews your event.</li>
+          <li><strong className="text-ink">2.</strong> Once approved, it is published on the campus feed.</li>
+          <li><strong className="text-ink">3.</strong> If changes are requested, you will see the note on your dashboard and can edit and resubmit.</li>
+        </ol>
+        <p className="mt-3 text-xs text-ink/60">Not ready yet? Save a draft and finish it later.</p>
+      </section>
+    </aside>
+    </div>
   )
 }
 
@@ -650,16 +672,23 @@ export function AdminHome() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
-        <p className="font-mono text-xs uppercase tracking-widest text-ink/55">
-          {user?.role === 'primary_admin' ? 'COE Super Admin Portal' : 'Secondary Admin Portal'}
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
+        <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand">
+          {user?.role === 'primary_admin' ? 'Super Admin dashboard' : 'Admin dashboard'}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight">Campus Operations &amp; Event Review</h1>
         <p className="mt-2 text-sm text-ink/65">
           {user?.role === 'primary_admin'
             ? 'Review club event submissions, inspect posters and full descriptions, and approve or reject events.'
-            : 'Monitor live campus event submissions and statistics. Approval and rejection decisions are restricted to the COE Super Admin.'}
+            : 'Monitor campus event submissions and statistics. Only the COE Super Admin can approve or reject events.'}
         </p>
+        </div>
+        {user?.role === 'primary_admin' && pendingEvents > 0 && (
+          <button type="button" className={btn} onClick={() => document.getElementById('admin-submissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            <ClipboardList size={16} aria-hidden />Review {pendingEvents} pending
+          </button>
+        )}
       </div>
 
       {(notice || actionNotice) && (
@@ -674,7 +703,7 @@ export function AdminHome() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total users" value={statsLoading && !stats ? '…' : (stats?.totalUsers ?? '—')} />
         <StatCard label="Total clubs" value={statsLoading && !stats ? '…' : (stats?.totalClubs ?? '—')} />
         <StatCard label="Active events" value={totalEvents} />
@@ -712,7 +741,7 @@ export function AdminHome() {
                     <strong>{item.by}</strong> {item.action} <strong>{item.eventTitle}</strong>
                     {item.note ? ` — "${item.note}"` : ''}
                   </span>
-                  {item.createdAt && <span className="shrink-0 font-mono text-[11px] text-ink/50">{new Date(item.createdAt).toLocaleDateString()}</span>}
+                  {item.createdAt && <span className="shrink-0 font-mono text-[11px] text-ink/60">{fmt(item.createdAt)}</span>}
                 </li>
               ))}
             </ul>
@@ -722,11 +751,11 @@ export function AdminHome() {
         </section>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
+      <div id="admin-submissions" className="scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 pb-4">
           <div>
             <h2 className="text-xl font-bold tracking-tight">Recent submissions</h2>
-            <p className="mt-1 text-xs text-ink/60">Live submissions loaded from PostgreSQL.</p>
+            <p className="mt-1 text-xs text-ink/60">Every event submitted by club representatives.</p>
           </div>
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter admin event submissions">
             {adminTabs.map(tab => (
@@ -737,7 +766,7 @@ export function AdminHome() {
                 aria-selected={statusFilter === tab}
                 onClick={() => setStatusFilter(tab)}
                 className={`rounded-full px-3 py-1.5 font-mono text-xs transition ${
-                  statusFilter === tab ? 'bg-ink text-white' : 'bg-slate-100 text-ink/70 hover:bg-slate-200'
+                  statusFilter === tab ? 'bg-brand text-white' : 'bg-slate-100 text-ink/70 hover:bg-slate-200'
                 }`}
               >
                 {tab === 'all' ? `All (${activeEvents.length})` : `${LABEL[tab]} (${countByStatus(tab)})`}
@@ -758,12 +787,12 @@ export function AdminHome() {
         </div>
 
         {dataLoading && !events.length ? (
-          <p className="py-10 text-center text-sm text-ink/60">Loading submissions from PostgreSQL…</p>
+          <p className="py-10 text-center text-sm text-ink/60">Loading submissions…</p>
         ) : visibleEvents.length ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-ink/10 font-mono text-xs uppercase tracking-wider text-ink/55">
+                <tr className="border-b border-ink/10 font-mono text-xs uppercase tracking-wider text-ink/60">
                   <th className="py-3 pr-4">Poster</th>
                   <th className="py-3 pr-4">Event &amp; Club</th>
                   <th className="py-3 pr-4">Schedule &amp; Venue</th>
@@ -782,8 +811,8 @@ export function AdminHome() {
                           className="h-16 w-16 rounded-lg border border-ink/10 bg-white object-cover"
                         />
                       ) : (
-                        <div className="grid h-16 w-16 place-items-center rounded-lg border border-dashed border-ink/15 text-[10px] font-mono text-ink/40">
-                          No poster
+                        <div className="grid h-16 w-16 place-items-center rounded-lg border border-dashed border-ink/15 bg-slate-50 text-ink/35" title="No poster uploaded">
+                          <ImageOff size={18} aria-label="No poster" />
                         </div>
                       )}
                     </td>
@@ -811,18 +840,18 @@ export function AdminHome() {
                         <button
                           type="button"
                           onClick={() => setSelectedEvent(e)}
-                          className="inline-flex items-center gap-1 rounded-full border border-ink/20 px-3 py-1.5 font-mono text-xs text-ink hover:bg-slate-100"
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink/20 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
                         >
                           <Eye size={13} aria-hidden />
                           Details
                         </button>
                         {user?.role === 'primary_admin' && e.status === 'pending' && <Link
                           to={`${base}/review/${e.id}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 font-mono text-xs text-white hover:bg-violet"
+                          className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
                         ><ClipboardList size={13} aria-hidden />Review</Link>}
-                        {user?.role === 'primary_admin' && e.status === 'published' && <button type="button" onClick={() => void runLifecycle(e, 'unpublish')} className="rounded-full border border-violet/30 px-3 py-1.5 font-mono text-xs text-violet hover:bg-violet/5">Unpublish</button>}
-                        {user?.role === 'primary_admin' && e.status === 'unpublished' && <button type="button" onClick={() => void runLifecycle(e, 'republish')} className="rounded-full border border-emerald-300 px-3 py-1.5 font-mono text-xs text-emerald-800 hover:bg-emerald-50">Republish</button>}
-                        {user?.role === 'primary_admin' && e.status !== 'deleted' && <button type="button" onClick={() => void runLifecycle(e, 'delete')} className="rounded-full border border-red-200 px-3 py-1.5 font-mono text-xs text-red-700 hover:bg-red-50">Delete</button>}
+                        {user?.role === 'primary_admin' && e.status === 'published' && <button type="button" onClick={() => void runLifecycle(e, 'unpublish')} className="rounded-lg border border-brand/30 px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand/5">Unpublish</button>}
+                        {user?.role === 'primary_admin' && e.status === 'unpublished' && <button type="button" onClick={() => void runLifecycle(e, 'republish')} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">Republish</button>}
+                        {user?.role === 'primary_admin' && e.status !== 'deleted' && <button type="button" onClick={() => void runLifecycle(e, 'delete')} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Delete</button>}
                       </div>
                     </td>
                   </tr>
@@ -879,7 +908,7 @@ export function AdminHome() {
               )}
               {selectedEvent.history.length > 0 && (
                 <div className="pt-2">
-                  <p className="font-mono text-xs uppercase tracking-wider text-ink/55">Submission &amp; review history</p>
+                  <p className="font-mono text-xs uppercase tracking-wider text-ink/60">Submission &amp; review history</p>
                   <ul className="mt-1 space-y-1 text-xs text-ink/70">
                     {selectedEvent.history.map((h, i) => (
                       <li key={i}>
@@ -973,28 +1002,30 @@ export function ClubRepresentativeAssignment() {
   }
 
   return (
-    <div className="max-w-2xl rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
-      <h1 className="text-2xl font-bold">Assign Club President and Vice President</h1>
-      <p className="mt-2 text-sm text-ink/65">Choose two distinct users for the same club. The assignment is saved atomically. Existing memberships are never moved or deleted; users with a membership elsewhere or multiple memberships cannot be assigned.</p>
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm sm:p-8">
+      <p className="text-xs font-semibold uppercase tracking-wider text-brand">Club representatives</p>
+      <h1 className="mt-1 text-2xl font-bold">Assign a President and Vice President</h1>
+      <p className="mt-2 text-sm text-ink/65">Pick a club, then two different people for its President and Vice President. Both are saved together. People who already belong to a different club cannot be chosen.</p>
       {loading ? <p className="py-6 text-sm text-ink/60">Loading users and clubs…</p> : (
         <form className="mt-6 space-y-4" onSubmit={submit}>
           <div>
-            <label className="font-mono text-sm" htmlFor="representative-club">Club</label>
+            <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="representative-club">Club</label>
             <select id="representative-club" className={input} value={selectedClubId} onChange={event => { setSelectedClubId(event.target.value ? Number(event.target.value) : ''); setError(''); setSuccess('') }}>
               <option value="">Select a club</option>
               {options.clubs.map(club => <option key={club.clubId} value={club.clubId}>{club.clubName}</option>)}
             </select>
           </div>
-          {selectedClub && <p className="rounded-lg bg-slate-50 p-3 text-sm">Current pair: President — {selectedClub.representatives.find(rep => rep.position === 'president')?.fullName || 'Unassigned'}; Vice President — {selectedClub.representatives.find(rep => rep.position === 'vice_president')?.fullName || 'Unassigned'}</p>}
+          {selectedClub && <p className="rounded-lg bg-slate-50 p-3 text-sm">Currently: President — {selectedClub.representatives.find(rep => rep.position === 'president')?.fullName || 'Unassigned'}; Vice President — {selectedClub.representatives.find(rep => rep.position === 'vice_president')?.fullName || 'Unassigned'}</p>}
           <div>
-            <label className="font-mono text-sm" htmlFor="representative-president">President</label>
+            <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="representative-president">President</label>
             <select id="representative-president" className={input} value={presidentUserId} onChange={event => { setPresidentUserId(event.target.value ? Number(event.target.value) : ''); setError(''); setSuccess('') }}>
               <option value="">Select a President</option>
               {options.users.map(userOption)}
             </select>
           </div>
           <div>
-            <label className="font-mono text-sm" htmlFor="representative-vice-president">Vice President</label>
+            <label className="mb-1.5 block text-sm font-semibold text-ink/85" htmlFor="representative-vice-president">Vice President</label>
             <select id="representative-vice-president" className={input} value={vicePresidentUserId} onChange={event => { setVicePresidentUserId(event.target.value ? Number(event.target.value) : ''); setError(''); setSuccess('') }}>
               <option value="">Select a Vice President</option>
               {options.users.map(userOption)}
@@ -1009,10 +1040,26 @@ export function ClubRepresentativeAssignment() {
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           {success && <p role="status" className="text-sm text-emerald-800">{success}</p>}
           <button className={btn} disabled={saving || !selectedClubId || !president || !vicePresident || president.userId === vicePresident.userId}>
-            {saving ? 'Saving representative pair…' : 'Assign both representatives'}
+            {saving ? 'Saving…' : 'Assign both representatives'}
           </button>
         </form>
       )}
+    </div>
+    <aside className="rounded-2xl border border-ink/10 bg-white p-5 shadow-sm xl:sticky xl:top-28">
+      <h2 className="text-base font-bold">Current representatives</h2>
+      {loading ? <p className="mt-3 text-sm text-ink/60">Loading…</p> : (
+        <ul className="mt-3 divide-y divide-ink/10">
+          {options.clubs.map(club => {
+            const rep = (pos: 'president' | 'vice_president') => club.representatives.find(r => r.position === pos)?.fullName
+            return (
+              <li key={club.clubId} className="py-3">
+                <p className="font-semibold">{club.clubName}</p>
+                <p className="mt-1 text-xs text-ink/65">President: {rep('president') ?? <span className="text-amber-700">Not assigned</span>}</p>
+                <p className="text-xs text-ink/65">Vice President: {rep('vice_president') ?? <span className="text-amber-700">Not assigned</span>}</p>
+              </li>)
+          })}
+        </ul>)}
+    </aside>
     </div>
   )
 }
@@ -1059,7 +1106,7 @@ export function Review() {
 
       {e.posterUrl && (
         <div>
-          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/55">Submitted event poster</p>
+          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/60">Submitted event poster</p>
           <AuthPoster
             posterUrl={e.posterUrl}
             alt={`${e.title} poster`}
@@ -1069,7 +1116,7 @@ export function Review() {
       )}
 
       <div className="space-y-3 rounded-xl bg-slate-50 p-4">
-        <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink/55">
+        <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink/60">
           <FileText size={14} aria-hidden />
           <span>Full event description</span>
         </div>
@@ -1094,7 +1141,7 @@ export function Review() {
 
       {e.history.length > 0 && (
         <div>
-          <div className="mb-2 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink/55">
+          <div className="mb-2 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-ink/60">
             <History size={14} aria-hidden />
             <span>Submission &amp; review history</span>
           </div>
@@ -1103,7 +1150,7 @@ export function Review() {
               <li key={i}>
                 <strong>{h.by}</strong>: {h.action}
                 {h.note ? ` — ${h.note}` : ''}
-                {h.createdAt ? ` (${new Date(h.createdAt).toLocaleString()})` : ''}
+                {h.createdAt ? ` (${fmtDateTime(h.createdAt)})` : ''}
               </li>
             ))}
           </ul>
@@ -1112,7 +1159,8 @@ export function Review() {
 
       {e.status === 'pending' && user?.role === 'primary_admin' ? (
         <div className="space-y-3 border-t border-ink/10 pt-5">
-          <label htmlFor="n" className="block font-mono text-sm">Review note / rejection reason (required to reject or request changes)</label>
+          <label htmlFor="n" className="block text-sm font-semibold text-ink/85">Review note</label>
+          <p className="!mt-1 text-xs text-ink/60">Optional when approving. Required to reject or request changes, and shown to the club representatives.</p>
           <textarea
             id="n"
             rows={3}
@@ -1121,7 +1169,8 @@ export function Review() {
             onChange={x => setNote(x.target.value)}
             placeholder="Add approval notes or a clear rejection/revision reason for the club representatives."
           />
-          {err && <p role="alert" className="font-mono text-sm text-red-700">{err}</p>}
+          {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+          {!note.trim() && !err && <p className="text-xs text-ink/60">Write a note above to enable Reject and Request changes.</p>}
           <div className="flex flex-wrap gap-2.5 pt-1">
             <button type="button" disabled={saving} className={`${btn} !bg-emerald-700 hover:!bg-emerald-800`} onClick={() => void act('approve')}>
               <CheckCircle2 size={16} className="mr-1.5" aria-hidden />
@@ -1138,9 +1187,9 @@ export function Review() {
           </div>
         </div>
       ) : e.status === 'pending' ? (
-        <p className="font-mono text-sm text-ink/60">Only the COE Super Admin (`primary_admin`) can approve, reject, or request changes.</p>
+        <p className="font-mono text-sm text-ink/60">Only the COE Super Admin can approve, reject or request changes.</p>
       ) : (
-        <p className="font-mono text-sm text-ink/60">This event has already been decided ({LABEL[e.status]}).</p>
+        <p className="text-sm text-ink/60">This event has already been decided: <strong>{LABEL[e.status]}</strong>.</p>
       )}
     </div>
   )
@@ -1224,7 +1273,7 @@ function ClubMembershipsPanel({ clubId }: { clubId: number | null }) {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="font-semibold text-ink">{m.fullName}</p>
-                      <p className="font-mono text-xs text-ink/65">{m.email} · Applied {new Date(m.joinedAt).toLocaleDateString()}</p>
+                      <p className="font-mono text-xs text-ink/65">{m.email} · Applied {fmt(m.joinedAt)}</p>
                     </div>
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-xs text-amber-800">Pending</span>
                   </div>
@@ -1240,7 +1289,7 @@ function ClubMembershipsPanel({ clubId }: { clubId: number | null }) {
                       type="button"
                       disabled={busyId === m.membershipId}
                       onClick={() => void decide(m.membershipId, 'approve')}
-                      className="rounded-full bg-emerald-700 px-3 py-1.5 font-mono text-xs text-white hover:bg-emerald-800 disabled:opacity-50"
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                     >
                       Approve
                     </button>
@@ -1248,7 +1297,7 @@ function ClubMembershipsPanel({ clubId }: { clubId: number | null }) {
                       type="button"
                       disabled={busyId === m.membershipId}
                       onClick={() => void decide(m.membershipId, 'reject')}
-                      className="rounded-full bg-red-700 px-3 py-1.5 font-mono text-xs text-white hover:bg-red-800 disabled:opacity-50"
+                      className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
                     >
                       Reject
                     </button>
@@ -1260,13 +1309,13 @@ function ClubMembershipsPanel({ clubId }: { clubId: number | null }) {
 
           {reviewed.length > 0 && (
             <div>
-              <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/55">Members &amp; past decisions ({reviewed.length})</p>
+              <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/60">Members &amp; past decisions ({reviewed.length})</p>
               <ul className="max-h-52 space-y-1.5 overflow-y-auto pr-1 text-xs">
                 {reviewed.map(m => (
                   <li key={m.membershipId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 px-3 py-2">
                     <div>
                       <span className="font-medium text-ink">{m.fullName}</span>
-                      <span className="ml-2 text-ink/55">{m.email}</span>
+                      <span className="ml-2 text-ink/60">{m.email}</span>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${m.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>
                       {m.status}
@@ -1279,7 +1328,7 @@ function ClubMembershipsPanel({ clubId }: { clubId: number | null }) {
 
           {history.length > 0 && (
             <div>
-              <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/55">Membership history</p>
+              <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink/60">Membership history</p>
               <ul className="max-h-40 space-y-1 overflow-y-auto pr-1 text-xs text-ink/70">
                 {history.slice(0, 10).map(item => (
                   <li key={item.historyId}>
@@ -1445,13 +1494,13 @@ function AdminFeedbackPanel({ canReview }: { canReview: boolean }) {
             <div key={item.id} className="rounded-xl border border-ink/10 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <span className="rounded-full bg-violet/10 px-2.5 py-0.5 font-mono text-[11px] text-violet">{item.category}</span>
+                  <span className="rounded-full bg-brand/10 px-2.5 py-0.5 font-mono text-[11px] text-brand">{item.category}</span>
                   <h3 className="mt-1.5 font-semibold text-ink">{item.subject}</h3>
-                  <p className="font-mono text-xs text-ink/55">
-                    {item.studentName || 'Student'} ({item.studentEmail || 'N/A'}) · {new Date(item.createdAt).toLocaleString()}
+                  <p className="font-mono text-xs text-ink/60">
+                    {item.studentName || 'Student'} ({item.studentEmail || 'N/A'}) · {fmtDateTime(item.createdAt)}
                   </p>
                 </div>
-                <span className={`rounded-full px-2.5 py-0.5 font-mono text-xs ${item.status === 'reviewed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${item.status === 'reviewed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                   {item.status}
                 </span>
               </div>
@@ -1474,7 +1523,7 @@ function AdminFeedbackPanel({ canReview }: { canReview: boolean }) {
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => void markReviewed(item.id)}
-                    className="rounded-full bg-ink px-3 py-1.5 font-mono text-xs text-white hover:bg-violet disabled:opacity-50"
+                    className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand disabled:opacity-50"
                   >
                     {busyId === item.id ? 'Saving…' : 'Mark reviewed'}
                   </button>

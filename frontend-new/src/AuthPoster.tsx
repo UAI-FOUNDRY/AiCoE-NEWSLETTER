@@ -56,14 +56,14 @@ export function AuthPoster({ posterUrl, alt, className = '' }: AuthPosterProps) 
   if (!posterUrl) return null
   if (failed) {
     return (
-      <div className={`flex items-center justify-center rounded-xl border border-ink/10 bg-slate-50 px-4 py-6 text-xs font-mono text-ink/55 ${className}`}>
+      <div className={`flex items-center justify-center rounded-xl border border-ink/10 bg-slate-50 px-4 py-6 text-xs font-mono text-ink/60 ${className}`}>
         Poster preview unavailable
       </div>
     )
   }
   if (!src) {
     return (
-      <div className={`flex items-center justify-center rounded-xl border border-ink/10 bg-slate-50 px-4 py-6 text-xs font-mono text-ink/55 ${className}`}>
+      <div className={`flex items-center justify-center rounded-xl border border-ink/10 bg-slate-50 px-4 py-6 text-xs font-mono text-ink/60 ${className}`}>
         Loading poster…
       </div>
     )
