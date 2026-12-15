@@ -21,11 +21,12 @@ import {
 import { useStore, Draft } from './store'
 import { CATEGORIES, Ev, Role, Status } from './mock'
 import { Badge, LABEL, btn, ghost, input, clubName, fmt, fmtDateTime } from './ui'
-import { assignClubRepresentatives, getAdminFeedback, getAdminStats, getClubMemberships, getClubRepresentativeOptions, getEventRegistrations, publishAnnouncement, reviewClubMembership, reviewFeedback } from './api'
-import type { AdminStats, ClubMembershipHistoryItem, ClubMembershipRecord, ClubRepresentativeOptions, EventRegistration, StudentFeedbackItem } from './api'
+import { assignClubRepresentatives, deleteClubNewsletter, getAdminFeedback, getAdminStats, getClubMemberships, getClubNewsletters, getClubRepresentativeOptions, getEventRegistrations, publishAnnouncement, publishClubNewsletter, reviewClubMembership, reviewFeedback, saveClubNewsletter } from './api'
+import type { AdminStats, ManagedArticle, ClubMembershipHistoryItem, ClubMembershipRecord, ClubRepresentativeOptions, EventRegistration, NewsletterCoverUpload, NewsletterInput, StudentFeedbackItem } from './api'
 import { portalPathForUser } from './portal-routing'
 import { AuthPoster } from './AuthPoster'
 import { registrationsToCsv } from './registration-csv'
+import NewsletterContent from './NewsletterContent'
 
 export function PortalGuard({ role, position }: { role: 'guest' | 'club_admin' | 'primary_admin' | 'secondary_admin'; position?: 'president' | 'vice_president' }) {
   const { user, authReady } = useStore()
@@ -361,8 +362,83 @@ export function ClubHome() {
         <ClubMembershipsPanel clubId={user?.clubId ?? null} />
         <ClubAnnouncementForm onPublished={reload} />
       </div>
+      <ClubNewslettersPanel />
     </div>
   )
+}
+
+function ClubNewslettersPanel() {
+  const [articles, setArticles] = useState<ManagedArticle[]>([])
+  const [form, setForm] = useState<NewsletterInput>({ title: '', summary: '', content: '', category: 'Club News', featured: false })
+  const [editing, setEditing] = useState<string | undefined>()
+  const [preview, setPreview] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [coverImage, setCoverImage] = useState<NewsletterCoverUpload | null>(null)
+  const [existingCoverUrl, setExistingCoverUrl] = useState<string | null>(null)
+  const [coverRemoved, setCoverRemoved] = useState(false)
+  const load = useCallback(async () => {
+    setLoading(true)
+    try { setArticles((await getClubNewsletters()).articles) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not load club newsletters.') }
+    finally { setLoading(false) }
+  }, [])
+  useEffect(() => { void load() }, [load])
+  const reset = () => { setForm({ title: '', summary: '', content: '', category: 'Club News', featured: false }); setEditing(undefined); setCoverImage(null); setExistingCoverUrl(null); setCoverRemoved(false) }
+  const selectCover = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Choose a PNG, JPG, or JPEG cover no larger than 5 MB.')
+      event.target.value = ''
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCoverImage({ data: reader.result, mimeType: file.type as NewsletterCoverUpload['mimeType'] })
+        setCoverRemoved(false)
+        setError('')
+      }
+    }
+    reader.readAsDataURL(file)
+  }
+  const save = async (publish: boolean) => {
+    if (!form.title.trim() || !form.content.trim()) { setError('Enter a title and newsletter content.'); return }
+    setSaving(true); setError(''); setNotice('')
+    try {
+      await saveClubNewsletter(form, editing, publish, coverImage ?? (coverRemoved ? null : undefined))
+      const wasPublished = articles.some(article => article.id === editing && article.publishedAt)
+      reset(); await load(); setNotice(publish ? 'Newsletter published immediately.' : wasPublished ? 'Newsletter changes saved.' : 'Draft saved.')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save newsletter.') }
+    finally { setSaving(false) }
+  }
+  const edit = (article: ManagedArticle) => { setEditing(article.id); setForm({ title: article.title, summary: article.summary, content: article.content, category: article.category, featured: article.featured }); setCoverImage(null); setExistingCoverUrl(article.coverImageUrl ?? null); setCoverRemoved(false); setError('') }
+  const remove = async (id: string) => {
+    if (!window.confirm('Delete this club newsletter? This cannot be undone.')) return
+    try { await deleteClubNewsletter(id); await load(); setNotice('Newsletter deleted.'); if (editing === id) reset() }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not delete newsletter.') }
+  }
+  const publishDraft = async (id: string) => {
+    try { await publishClubNewsletter(id); await load(); setNotice('Newsletter published immediately.') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not publish newsletter.') }
+  }
+  return <section className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
+    <div className="border-b border-ink/10 pb-4"><h2 className="text-xl font-bold tracking-tight">Newsletter Management</h2><p className="mt-1 text-xs text-ink/60">Create, preview, edit, publish, or delete stories for your club. Published stories go live immediately without admin approval.</p></div>
+    {notice && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}{error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    <form className="mt-4 grid gap-3" onSubmit={e => { e.preventDefault(); void save(true) }}>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs">Title<input className={input} maxLength={200} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></label><label className="text-xs">Category<input className={input} maxLength={80} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} /></label></div>
+      <label className="text-xs">Summary (optional)<textarea className={input} rows={2} maxLength={1000} value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} /></label>
+      <div><label className="text-xs" htmlFor="newsletter-cover">Cover image (PNG, JPG, JPEG · max 5 MB)</label><input id="newsletter-cover" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" className={input} onChange={selectCover} /><p className="mt-1 text-xs text-ink/55">Optional. Newsletter body supports Markdown headings (#), paragraphs, lists, emphasis and links.</p>{(coverImage?.data || (existingCoverUrl && !coverRemoved)) && <img className="mt-3 aspect-video max-h-64 rounded-xl object-cover" src={coverImage?.data ?? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${existingCoverUrl}`} alt="Newsletter cover preview" />}{(coverImage || existingCoverUrl) && !coverRemoved && <button type="button" className="mt-2 text-xs underline" onClick={() => { setCoverImage(null); setExistingCoverUrl(null); setCoverRemoved(true) }}>Remove cover image</button>}</div>
+      <label className="text-xs">Newsletter content<textarea className={input} rows={8} maxLength={50000} value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} placeholder={'# Story heading\n\nWrite paragraphs here.\n\n- Add list items\n\n[Read more](https://example.com)'} /></label>
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.featured} onChange={e => setForm({ ...form, featured: e.target.checked })} />Feature this story</label>
+      <div className="flex flex-wrap gap-2"><button type="button" className={ghost} onClick={() => setPreview(true)}>Preview</button><button type="button" className={ghost} disabled={saving} onClick={() => void save(false)}>{editing ? 'Save changes' : 'Save draft'}</button><button type="submit" className={btn} disabled={saving}>{saving ? 'Saving…' : 'Publish now'}</button>{editing && <button type="button" className={ghost} onClick={reset}>Cancel edit</button>}</div>
+    </form>
+    <div className="mt-6 space-y-3"><h3 className="font-mono text-xs uppercase tracking-wider text-ink/55">Your club newsletters</h3>{loading ? <p className="text-sm text-ink/60">Loading…</p> : articles.length ? articles.map(article => <article key={article.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 p-4"><div><p className="font-semibold">{article.title}</p><p className="text-xs text-ink/60">{article.publishedAt ? `Published ${new Date(article.publishedAt).toLocaleDateString()}` : 'Draft'} · {article.category}</p></div><div className="flex gap-2"><button type="button" className={ghost} onClick={() => edit(article)}>Edit</button>{!article.publishedAt && <button type="button" className={ghost} onClick={() => void publishDraft(article.id)}>Publish</button>}<button type="button" className="rounded-full border border-red-200 px-3 py-1.5 text-xs text-red-700" onClick={() => void remove(article.id)}>Delete</button></div></article>) : <p className="text-sm text-ink/60">No club newsletters yet.</p>}</div>
+    {preview && <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label="Newsletter preview"><article className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-mist p-5 sm:p-7"><button className="float-right underline" type="button" onClick={() => setPreview(false)}>Close preview</button>{(coverImage?.data || (existingCoverUrl && !coverRemoved)) && <img className="mt-10 aspect-video w-full rounded-xl object-cover" src={coverImage?.data ?? `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${existingCoverUrl}`} alt="Newsletter cover preview" />}<p className="mt-4 font-mono text-xs uppercase text-ink/50">{form.category || 'Club News'} · Preview</p><h2 className="mt-3 text-3xl font-bold">{form.title || 'Untitled newsletter'}</h2><p className="mt-3 text-ink/70">{form.summary}</p><NewsletterContent className="mt-6 leading-7" content={form.content || 'Your newsletter content will appear here.'} /></article></div>}
+  </section>
 }
 
 type EventFieldKey = 'title' | 'date' | 'time' | 'venue' | 'regUrl' | 'img' | 'video'

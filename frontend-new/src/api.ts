@@ -39,7 +39,19 @@ export interface Article {
   category: string
   publishedAt: string
   featured: boolean
+  clubId?: number | null
+  club?: string | null
+  clubName?: string | null
+  authorName: string
+  coverImageUrl?: string | null
 }
+
+export interface ManagedArticle extends Omit<Article, 'publishedAt'> {
+  publishedAt: string | null
+}
+
+export type NewsletterInput = Pick<Article, 'title' | 'summary' | 'content' | 'category' | 'featured'>
+export type NewsletterCoverUpload = { data: string; mimeType: 'image/png' | 'image/jpeg' }
 
 export interface Announcement {
   id: string
@@ -293,6 +305,24 @@ export async function assignClubRepresentatives(clubId: number, presidentUserId:
 
 export async function getArticles() {
   return request<{ articles: Article[] }>('/newsletters', {}, null)
+}
+
+export async function getClubNewsletters() {
+  return request<{ articles: ManagedArticle[] }>('/club/newsletters')
+}
+
+export async function saveClubNewsletter(article: NewsletterInput, id?: string, publish = true, coverImage?: NewsletterCoverUpload | null) {
+  return request<{ article: ManagedArticle }>(id ? `/club/newsletters/${encodeURIComponent(id)}` : '/club/newsletters', {
+    method: id ? 'PUT' : 'POST', body: JSON.stringify({ ...article, publish, ...(coverImage !== undefined ? { coverImage } : {}) }),
+  })
+}
+
+export async function publishClubNewsletter(id: string) {
+  return request<{ article: ManagedArticle }>(`/club/newsletters/${encodeURIComponent(id)}/publish`, json({}))
+}
+
+export async function deleteClubNewsletter(id: string) {
+  return request<{ deletedId: string }>(`/club/newsletters/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export async function getAnnouncements() {

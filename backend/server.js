@@ -267,12 +267,13 @@ function requireRoles(...roles) {
 function requireClubRepresentative(req, res, next) {
   if (
     normalizeRole(req.user?.dbRole) !== "club_admin" ||
-    !req.user.clubId ||
+    !Number.isSafeInteger(req.user.clubId) ||
+    req.user.clubId < 1 ||
     !["president", "vice_president"].includes(req.user.representativePosition)
   ) {
     return res.status(403).json({
       success: false,
-      message: "Only a designated President or Vice President can manage club events.",
+      message: "Only a designated President or Vice President assigned to a club can manage its content.",
     });
   }
   return next();
@@ -1639,10 +1640,14 @@ app.post("/api/admin/events/:eventId/lifecycle", optionalAuth, requireAuth, requ
 
 app.get("/api/newsletters", async (_req, res) => {
   const result = await pool.query(
-    `SELECT newsletter_id, title, summary, content, category, published_at, featured
-     FROM newsletters
-     WHERE published_at IS NOT NULL AND published_at <= NOW()
-     ORDER BY featured DESC, published_at DESC, newsletter_id DESC`,
+    `SELECT n.newsletter_id, n.title, n.summary, n.content, n.category, n.published_at,
+            n.featured, n.club_id, c.club_name, u.full_name AS author_name,
+            n.cover_image_data IS NOT NULL AS has_cover_image
+     FROM newsletters n
+     LEFT JOIN clubs c ON c.club_id = n.club_id
+     LEFT JOIN users u ON u.user_id = n.created_by
+     WHERE n.published_at IS NOT NULL AND n.published_at <= NOW()
+     ORDER BY n.featured DESC, n.published_at DESC, n.newsletter_id DESC`,
   );
   res.json({
     success: true,
@@ -1654,8 +1659,129 @@ app.get("/api/newsletters", async (_req, res) => {
       category: article.category,
       publishedAt: article.published_at,
       featured: article.featured,
+      authorName: article.author_name || "AICOE Campus",
+      coverImageUrl: article.has_cover_image ? `/api/newsletters/${article.newsletter_id}/cover` : null,
+      clubId: article.club_id ?? null,
+      club: article.club_name ? slugify(article.club_name) : null,
+      clubName: article.club_name || null,
     })),
   });
+});
+
+app.get("/api/newsletters/:newsletterId/cover", async (req, res) => {
+  const id = Number(req.params.newsletterId);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Invalid newsletter." });
+  const result = await pool.query(
+    `SELECT cover_image_data, cover_image_mime_type FROM newsletters
+     WHERE newsletter_id=$1 AND published_at IS NOT NULL AND published_at <= NOW()`, [id],
+  );
+  const cover = result.rows[0];
+  if (!cover?.cover_image_data || !cover.cover_image_mime_type) return res.status(404).json({ success: false, message: "Newsletter cover not found." });
+  res.set("Content-Type", cover.cover_image_mime_type);
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Cache-Control", "public, max-age=300");
+  return res.send(cover.cover_image_data);
+});
+
+function validNewsletterPayload(body) {
+  const { title, summary = "", content, category = "Club News", featured = false } = body || {};
+  if (typeof title !== "string" || !title.trim() || title.trim().length > 200 ||
+      typeof content !== "string" || !content.trim() || content.trim().length > 50000 ||
+      typeof summary !== "string" || summary.length > 1000 ||
+      typeof category !== "string" || !category.trim() || category.trim().length > 80 ||
+      typeof featured !== "boolean" || (body?.publish !== undefined && typeof body.publish !== "boolean")) return null;
+  return { title: title.trim(), summary: summary.trim(), content: content.trim(), category: category.trim(), featured };
+}
+
+function newsletterPayload(row) {
+  return {
+    id: String(row.newsletter_id), title: row.title,
+    summary: row.summary || row.content.slice(0, 240), content: row.content,
+    category: row.category, publishedAt: row.published_at, featured: Boolean(row.featured),
+    clubId: row.club_id ?? null, club: row.club_name ? slugify(row.club_name) : null,
+    clubName: row.club_name || null,
+    authorName: row.author_name || "AICOE Campus",
+    coverImageUrl: row.has_cover_image ? `/api/newsletters/${row.newsletter_id}/cover` : null,
+  };
+}
+
+// Club representative newsletter management is intentionally separate from
+// the campus-wide primary-admin publisher above. Club scope comes only from
+// the authenticated membership, never from client-supplied clubId.
+app.get("/api/club/newsletters", optionalAuth, requireAuth, requireRoles("club_admin"), requireClubRepresentative, async (req, res) => {
+  const result = await pool.query(
+    `SELECT n.newsletter_id, n.title, n.summary, n.content, n.category, n.published_at,
+            n.featured, n.club_id, c.club_name, u.full_name AS author_name,
+            n.cover_image_data IS NOT NULL AS has_cover_image
+     FROM newsletters n JOIN clubs c ON c.club_id = n.club_id
+     LEFT JOIN users u ON u.user_id = n.created_by
+     WHERE n.club_id = $1 ORDER BY n.published_at DESC NULLS LAST, n.newsletter_id DESC`,
+    [req.user.clubId],
+  );
+  res.json({ success: true, articles: result.rows.map(newsletterPayload) });
+});
+
+app.post("/api/club/newsletters", optionalAuth, requireAuth, requireRoles("club_admin"), requireClubRepresentative, async (req, res) => {
+  const article = validNewsletterPayload(req.body);
+  if (!article) return res.status(400).json({ success: false, message: "Check the newsletter fields and try again." });
+  const cover = parsePoster(req.body?.coverImage);
+  if (cover === false) return res.status(400).json({ success: false, message: "Choose a valid PNG or JPEG cover image no larger than 5 MB." });
+  const publish = req.body.publish !== false;
+  const result = await pool.query(
+    `INSERT INTO newsletters (title, summary, content, category, featured, created_by, club_id, published_at, cover_image_data, cover_image_mime_type)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8 THEN NOW() ELSE NULL END, $9, $10)
+     RETURNING newsletter_id, title, summary, content, category, published_at, featured, club_id,
+       cover_image_data IS NOT NULL AS has_cover_image,
+       (SELECT club_name FROM clubs WHERE club_id = $7) AS club_name,
+       (SELECT full_name FROM users WHERE user_id = $6) AS author_name`,
+    [article.title, article.summary, article.content, article.category, article.featured, req.user.userId, req.user.clubId, publish, cover?.data ?? null, cover?.mimeType ?? null],
+  );
+  return res.status(201).json({ success: true, article: newsletterPayload(result.rows[0]) });
+});
+
+app.put("/api/club/newsletters/:newsletterId", optionalAuth, requireAuth, requireRoles("club_admin"), requireClubRepresentative, async (req, res) => {
+  const id = Number(req.params.newsletterId);
+  const article = validNewsletterPayload(req.body);
+  if (!Number.isSafeInteger(id) || id < 1 || !article) return res.status(400).json({ success: false, message: "Check the newsletter fields and try again." });
+  const hasCoverUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "coverImage");
+  const cover = parsePoster(req.body?.coverImage);
+  if (cover === false) return res.status(400).json({ success: false, message: "Choose a valid PNG or JPEG cover image no larger than 5 MB." });
+  const result = await pool.query(
+    `UPDATE newsletters SET title=$1, summary=$2, content=$3, category=$4, featured=$5,
+       published_at=CASE WHEN $8 THEN COALESCE(published_at, NOW()) ELSE published_at END,
+       cover_image_data=CASE WHEN $9 THEN $10 ELSE cover_image_data END,
+       cover_image_mime_type=CASE WHEN $9 THEN $11 ELSE cover_image_mime_type END
+     WHERE newsletter_id=$6 AND club_id=$7
+     RETURNING newsletter_id, title, summary, content, category, published_at, featured, club_id,
+       cover_image_data IS NOT NULL AS has_cover_image,
+       (SELECT club_name FROM clubs WHERE club_id=$7) AS club_name,
+       (SELECT full_name FROM users WHERE user_id=created_by) AS author_name`,
+    [article.title, article.summary, article.content, article.category, article.featured, id, req.user.clubId, req.body.publish === true, hasCoverUpdate, cover?.data ?? null, cover?.mimeType ?? null],
+  );
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: "Newsletter not found for your club." });
+  return res.json({ success: true, article: newsletterPayload(result.rows[0]) });
+});
+
+app.post("/api/club/newsletters/:newsletterId/publish", optionalAuth, requireAuth, requireRoles("club_admin"), requireClubRepresentative, async (req, res) => {
+  const id = Number(req.params.newsletterId);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Invalid newsletter." });
+  const result = await pool.query(
+    `UPDATE newsletters SET published_at=NOW() WHERE newsletter_id=$1 AND club_id=$2
+     RETURNING newsletter_id, title, summary, content, category, published_at, featured, club_id,
+       cover_image_data IS NOT NULL AS has_cover_image,
+       (SELECT club_name FROM clubs WHERE club_id=$2) AS club_name,
+       (SELECT full_name FROM users WHERE user_id=created_by) AS author_name`, [id, req.user.clubId],
+  );
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: "Newsletter not found for your club." });
+  return res.json({ success: true, article: newsletterPayload(result.rows[0]) });
+});
+
+app.delete("/api/club/newsletters/:newsletterId", optionalAuth, requireAuth, requireRoles("club_admin"), requireClubRepresentative, async (req, res) => {
+  const id = Number(req.params.newsletterId);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Invalid newsletter." });
+  const result = await pool.query("DELETE FROM newsletters WHERE newsletter_id=$1 AND club_id=$2 RETURNING newsletter_id", [id, req.user.clubId]);
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: "Newsletter not found for your club." });
+  return res.json({ success: true, deletedId: String(id) });
 });
 
 app.get("/api/announcements", async (_req, res) => {
@@ -1691,7 +1817,7 @@ app.post("/api/newsletters", optionalAuth, requireAuth, requireRoles("primary_ad
   if (
     typeof title !== "string" ||
     !title.trim() ||
-    title.trim().length > 240 ||
+    title.trim().length > 200 ||
     typeof content !== "string" ||
     !content.trim() ||
     typeof summary !== "string" ||
@@ -1718,6 +1844,11 @@ app.post("/api/newsletters", optionalAuth, requireAuth, requireRoles("primary_ad
       category: article.category,
       publishedAt: article.published_at,
       featured: article.featured,
+      clubId: null,
+      club: null,
+      clubName: null,
+      authorName: req.user.fullName || "AICOE Campus",
+      coverImageUrl: null,
     },
   });
 });

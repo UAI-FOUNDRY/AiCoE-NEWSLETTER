@@ -15,6 +15,7 @@ const EventsPage = lazy(() => import('./CampusPages').then(module => ({ default:
 const ClubsPage = lazy(() => import('./CampusPages').then(module => ({ default: module.ClubsPage })))
 const CalendarPage = lazy(() => import('./CampusPages').then(module => ({ default: module.CalendarPage })))
 const NewsletterPage = lazy(() => import('./CampusPages').then(module => ({ default: module.NewsletterPage })))
+const NewsletterArticlePage = lazy(() => import('./CampusPages').then(module => ({ default: module.NewsletterArticlePage })))
 const OpportunitiesPage = lazy(() => import('./CampusPages').then(module => ({ default: module.OpportunitiesPage })))
 const StudentPortal = lazy(() => import('./CampusPages').then(module => ({ default: module.StudentPortal })))
 const AccountSettings = lazy(() => import('./AccountSettings').then(module => ({ default: module.AccountSettings })))
@@ -229,6 +230,7 @@ export default function App() {
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/opportunities" element={<OpportunitiesPage />} />
       <Route path="/newsletter" element={<NewsletterPage />} />
+      <Route path="/newsletter/:id" element={<NewsletterArticlePage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       {/* Signed-in only */}

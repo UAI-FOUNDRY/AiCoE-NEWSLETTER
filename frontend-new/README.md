@@ -15,6 +15,8 @@ Keep backend credentials in `backend/.env`. Never put database credentials or JW
 
 `backend/migrations/001-campus-connect-features.sql` has been applied to the PostgreSQL database configured for this workspace. For another environment, apply it after taking a backup. The migration adds event status/media/review fields, review history and event-registration tables, optional club contact/social fields, newsletter metadata, and announcements. Existing events are marked published; no accounts or clubs are created.
 
+Apply `backend/migrations/010-club-newsletters.sql` after the existing migrations before using club newsletter management. It adds nullable `newsletters.club_id` with `ON DELETE SET NULL`; existing newsletter records are preserved as campus-wide articles. This migration has not been run by this implementation task.
+
 From PowerShell in the project root, run this with your normal PostgreSQL connection values (the password is prompted for):
 
 ```powershell
@@ -47,7 +49,7 @@ The API defaults to `http://localhost:5000`; the frontend uses that API origin b
 - Public events and club directory data are read from PostgreSQL. Joining a club and event registration require a signed-in account.
 - An assigned club administrator can save event drafts, submit/edit eligible events, and view persisted review feedback/history. Primary and secondary administrators can approve, reject, or request changes; the server enforces each transition.
 - The calendar, landing page's recent/upcoming sections, dashboard, and dedicated event/club/newsletter pages render API data.
-- Newsletter categories, expandable stories, and announcements are database-backed. An authorized primary administrator can publish an article through `POST /api/newsletters`, and an authorized administrator can publish an announcement through `POST /api/announcements`.
+- Newsletter categories, expandable stories, dynamic club filters, and announcements are database-backed. A primary administrator can publish campus-wide stories; designated club Presidents and Vice Presidents can create drafts or immediately publish, edit, preview, and delete only their club's stories without admin approval.
 - Club social links, contact fields, and event image/video URLs are optional database fields. Social buttons are hidden when a real link has not been configured.
 - Events can be filtered by category and club; clubs can be searched and filtered by category. Announcement publication dates are returned by the API and shown with each update.
 

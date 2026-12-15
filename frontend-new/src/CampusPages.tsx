@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Bell, Bookmark, BookmarkCheck, Briefcase, CalendarDays, CheckCheck, MapPin, Megaphone, MessageSquarePlus, Search, Users } from 'lucide-react'
 import Calendar from './Calendar'
 import Socials from './Socials'
@@ -16,6 +16,8 @@ import {
   type StudentFeedbackItem,
 } from './api'
 import { Badge, btn, clubName, fmt, fmtDateTime, ghost, input, isPastEvent, plural, useLoginLink, ymd } from './ui'
+import { filterArticles } from './newsletter-filter.mjs'
+import NewsletterContent from './NewsletterContent'
 
 const API_ORIGIN = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const posterSrc = (path?: string) => (path ? `${API_ORIGIN}${path}` : undefined)
@@ -628,7 +630,7 @@ export function StudentPortal() {
 }
 
 export function ClubsPage() {
-  const { clubs, events, announcements, user, join, leave, dataLoading } = useStore()
+  const { clubs, events, announcements, articles, user, join, leave, dataLoading } = useStore()
   const loginLink = useLoginLink()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -646,6 +648,7 @@ export function ClubsPage() {
   const selected = clubs.find(club => club.id === selectedId)
   const selectedEvents = selected ? events.filter(e => e.status === 'published' && e.club === selected.slug) : []
   const selectedAnnouncements = selected ? announcements.filter(a => a.club === selected.slug) : []
+  const selectedArticles = articles.filter(article => article.club === selected?.slug)
 
   const handleJoin = async (clubId: number) => {
     setBusyClubId(clubId)
@@ -778,6 +781,10 @@ export function ClubsPage() {
                 ) : (
                   <p className="mt-1 text-xs text-ink/60">No announcements for this club yet.</p>
                 )}
+              </div>
+              <div>
+                <h3 className="font-mono text-xs uppercase tracking-wider text-ink/55">Club Newsletters ({selectedArticles.length})</h3>
+                {selectedArticles.length ? <ul className="mt-2 space-y-2 text-sm">{selectedArticles.map(article => <li key={article.id} className="rounded-xl bg-white px-3.5 py-2.5">{article.coverImageUrl && <img className="mb-2 aspect-video w-full rounded-lg object-cover" src={posterSrc(article.coverImageUrl)} alt={`Cover for ${article.title}`} />}<p className="font-semibold">{article.title}</p><p className="mt-0.5 text-xs text-ink/70">By {article.authorName} · {new Date(article.publishedAt).toLocaleDateString()}</p><p className="mt-1 text-xs text-ink/70">{article.summary}</p><Link className="mt-1 inline-block text-xs underline" to={`/newsletter/${article.id}`}>Read story</Link></li>)}</ul> : <p className="mt-1 text-xs text-ink/60">No newsletters for this club yet.</p>}
               </div>
             </div>
           </section>
@@ -946,29 +953,44 @@ export function CalendarPage() {
 }
 
 export function NewsletterPage() {
-  const { articles, announcements, dataLoading } = useStore()
+  const { articles, announcements, clubs, dataLoading } = useStore()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [clubFilter, setClubFilter] = useState('')
   const categories = [...new Set(articles.map(article => article.category))]
   const query = search.trim().toLowerCase()
-  const visible = articles.filter(article =>
-    (category === 'All' || article.category === category) &&
-    `${article.title} ${article.summary} ${article.content}`.toLowerCase().includes(query),
-  )
-  const featured = articles.find(article => article.featured)
+  const visible = filterArticles(articles, { club: clubFilter, category, query })
+  const featured = visible.find(article => article.featured)
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <DataNotice />
       <p className="font-mono text-xs uppercase tracking-widest text-ink/60">Campus newsletter</p>
       <h1 className="mt-3 text-5xl font-bold tracking-tight">Stories and announcements</h1>
-      <p className="mt-4 max-w-2xl text-ink/65">Search published campus stories, filter by category, and expand articles to read the full story.</p>
-      {featured && <article className="my-8 rounded-2xl bg-brand p-7 text-white sm:p-9"><p className="font-mono text-xs uppercase tracking-widest text-white/60">Featured · {featured.category}</p><h2 className="mt-3 text-3xl font-bold">{featured.title}</h2><p className="mt-4 max-w-3xl leading-7 text-white/75">{featured.summary}</p><button className="mt-5 underline" type="button" onClick={() => setExpanded(expanded === featured.id ? null : featured.id)}>{expanded === featured.id ? 'Read less' : 'Read full story'}</button>{expanded === featured.id && <p className="mt-4 max-w-3xl whitespace-pre-wrap leading-7 text-white/80">{featured.content}</p>}</article>}
-      <div className="my-8 grid gap-3 sm:grid-cols-[1fr_240px]"><label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search articles" aria-label="Search articles" /></label><select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter articles by category"><option>All</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div>
-      {visible.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{visible.map(article => <article key={article.id} className="rounded-2xl border border-ink/10 bg-white p-6"><p className="font-mono text-xs uppercase text-ink/60">{article.category} · {fmt(article.publishedAt)}</p><h2 className="mt-3 text-xl font-bold">{article.title}</h2><p className="mt-3 text-sm leading-6 text-ink/65">{article.summary}</p>{expanded === article.id && <p className="mt-4 whitespace-pre-wrap border-l-2 border-brand pl-4 text-sm leading-6 text-ink/75">{article.content}</p>}<button type="button" className="mt-5 font-mono text-sm underline" aria-expanded={expanded === article.id} onClick={() => setExpanded(expanded === article.id ? null : article.id)}>{expanded === article.id ? 'Read less' : 'Read more'}</button></article>)}</div>
+      <p className="mt-4 max-w-2xl text-ink/65">Search published campus stories, filter by category or club, and open an individual story to read it.</p>
+      {featured && <article className="my-8 overflow-hidden rounded-2xl bg-brand text-white">{featured.coverImageUrl && <img className="aspect-[16/7] w-full object-cover" src={posterSrc(featured.coverImageUrl)} alt={`Cover for ${featured.title}`} />}<div className="p-6 sm:p-9"><p className="font-mono text-xs uppercase tracking-widest text-white/60">Featured · {featured.category}</p><h2 className="mt-3 text-3xl font-bold">{featured.title}</h2><p className="mt-2 font-mono text-xs text-white/60">By {featured.authorName} · {fmt(featured.publishedAt)}</p><p className="mt-4 max-w-3xl leading-7 text-white/75">{featured.summary}</p><Link className="mt-5 inline-block underline" to={`/newsletter/${featured.id}`}>Read full story</Link></div></article>}
+      <div className="my-8 grid gap-3 sm:grid-cols-3"><label className="relative"><Search aria-hidden size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60" /><input className={`${input} pl-10`} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search articles" aria-label="Search articles" /></label><select className={input} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter articles by category"><option>All</option>{categories.map(item => <option key={item}>{item}</option>)}</select><select className={input} value={clubFilter} onChange={e => setClubFilter(e.target.value)} aria-label="Filter articles by club"><option value="">All clubs</option>{clubs.map(club => <option key={club.id} value={club.slug}>{club.name}</option>)}</select></div>
+      {visible.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{visible.map(article => <article key={article.id} className="overflow-hidden rounded-2xl border border-ink/10 bg-white">{article.coverImageUrl && <Link to={`/newsletter/${article.id}`} aria-label={`Read ${article.title}`}><img className="aspect-video w-full object-cover" src={posterSrc(article.coverImageUrl)} alt={`Cover for ${article.title}`} /></Link>}<div className="p-5 sm:p-6"><p className="font-mono text-xs uppercase text-ink/60">{article.clubName ? `${article.clubName} · ` : ''}{article.category} · {fmt(article.publishedAt)}</p><h2 className="mt-3 text-xl font-bold">{article.title}</h2><p className="mt-2 font-mono text-xs text-ink/60">By {article.authorName}</p><p className="mt-3 text-sm leading-6 text-ink/65">{article.summary}</p><Link className="mt-5 inline-block font-mono text-sm underline" to={`/newsletter/${article.id}`}>Read story</Link></div></article>)}</div>
         : <p className="rounded-2xl bg-white p-8 text-center text-ink/60">{dataLoading ? 'Loading newsletter…' : 'No published articles match your search.'}</p>}
       <section className="mt-12"><h2 className="mb-5 text-2xl font-bold">Announcements</h2>{announcements.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{announcements.map(item => <article key={item.id} className="rounded-2xl border border-ink/10 bg-white p-5"><p className="font-mono text-xs uppercase text-ink/60">{item.clubName ? `${item.clubName} · ` : ''}{item.category} · {fmt(item.publishedAt)}</p><h3 className="mt-2 text-lg font-bold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-ink/65">{item.description}</p>{item.deadline && <p className="mt-4 text-sm font-semibold">{item.deadline}</p>}{item.to ? (item.to.startsWith('http') ? <a className="mt-4 inline-block text-sm font-semibold text-brand underline" href={item.to} target="_blank" rel="noopener noreferrer">Details</a> : <Link className="mt-4 inline-block text-sm font-semibold text-brand underline" to={item.to}>Details</Link>) : null}</article>)}</div>
           : <p className="rounded-2xl bg-white p-5 text-sm text-ink/60">{dataLoading ? 'Loading announcements…' : 'No announcements have been published yet.'}</p>}</section>
     </div>
   )
+}
+
+export function NewsletterArticlePage() {
+  const { id } = useParams()
+  const { articles, dataLoading } = useStore()
+  const article = articles.find(item => item.id === id)
+  if (!article) return <div className="mx-auto max-w-3xl px-5 py-16"><Link className="font-mono text-sm underline" to="/newsletter">← Back to newsletter</Link><p className="mt-8 text-center text-ink/60">{dataLoading ? 'Loading story…' : 'This published newsletter story was not found.'}</p></div>
+  return <article className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-14">
+    <Link className="font-mono text-sm underline" to="/newsletter">← Back to newsletter</Link>
+    {article.coverImageUrl && <img className="mt-6 aspect-[16/9] w-full rounded-2xl bg-ink/5 object-cover" src={posterSrc(article.coverImageUrl)} alt={`Cover for ${article.title}`} />}
+    <header className="mt-8 border-b border-ink/10 pb-6">
+      <p className="font-mono text-xs uppercase tracking-widest text-ink/55">{article.clubName ? `${article.clubName} · ` : ''}{article.category}</p>
+      <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">{article.title}</h1>
+      {article.summary && <p className="mt-4 max-w-3xl text-lg leading-7 text-ink/70">{article.summary}</p>}
+      <p className="mt-5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-ink/55"><span>By {article.authorName}</span><time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString()}</time></p>
+    </header>
+    <NewsletterContent content={article.content} className="mt-8 text-base text-ink/85 sm:text-lg" />
+  </article>
 }
